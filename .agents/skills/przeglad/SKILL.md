@@ -43,7 +43,7 @@ Sprawdzenie, które PR zmienia, to także inne sprawdzenie, którego wynik PR zm
 
 Drobne to luka bez defektu, a jego `Rodzaj:` to `mutacja` (przeżyta mutacja w kodzie, który na HEAD działa dobrze; `WYKRYTA` na merge-base, a `NIEWYKRYTA` na HEAD, to Ważne), `proza` (nieaktualne zdanie), `koszt` (kosztowna, ale poprawna droga), `standard` (punkt `CODING_STANDARDS.md`) albo `sprzed` (niżej).
 Przeżyta mutacja w kodzie sprawdzenia też jest Drobna, gdy nie odtworzyłeś przypadku, który przepuszcza ono wbrew regule.
-Defekt na HEAD, którego merge-base nie ma, nie ma rodzaju, więc jest Ważny i przy rzadkim wejściu (#1100, #438).
+Defekt na HEAD, którego merge-base nie ma, nie ma rodzaju: jest Ważny i przy rzadkim wejściu (#1100, #438).
 Czysty PR z nowym sprawdzeniem, w którym nie odtworzyłeś dziury, dostaje więc `PASS`.
 Drobnych podaj najwyżej 3, najważniejsze.
 Defekt, który zmiana PR wywołuje albo ujawnia, liczy się do werdyktu także wtedy, gdy siedzi w pliku, którego PR nie zmienia (np. nowa konfiguracja uruchamia niezmieniony kod w nowym stanie).
