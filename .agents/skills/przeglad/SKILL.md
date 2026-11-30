@@ -7,7 +7,7 @@ description: Przegląd PR - co jest porażką i który plik skilla czyta autor, 
 
 `PASS` mówi też, że skille `verify-*` z linii `SKILLE VERIFY` przeszły na tym SHA (gotowość w `tools/scal_pr.py --help`).
 Zlecenie przeglądu i brief koordynatora dodają tylko cel i punkty do sprawdzenia, a co jest Ważne, jakie dowody i jak opublikować werdykt, ustala ten skill.
-Punkt do sprawdzenia może być tezą koordynatora („sprawdź, czy X nie daje wycieku”), bo Ważne z tezy stoi na tym samym powtarzalnym dowodzie co każde inne, więc werdykt nie oddziela znalezisk z tez od własnych (#950).
+Punkt do sprawdzenia może być tezą koordynatora, bo Ważne z tezy stoi na tym samym powtarzalnym dowodzie co każde inne, więc werdykt nie oddziela znalezisk z tez od własnych (#950).
 
 ## Pliki trybów
 
@@ -39,10 +39,11 @@ W tym repo Ważne były zwykle:
 Dziura w sprawdzeniu to też defekt zachowania.
 W PR, który dodaje albo zmienia sprawdzenie (test struktury, checker, hook, skrypt mutacji, bramka CI, reguła lintu), Ważne jest odtworzony przypadek, który według wiersza reguły, docstringu albo opisu PR to sprawdzenie powinno wywrócić, a ono go przepuszcza, i wywrócenie się sprawdzenia na poprawnym wejściu.
 To Ważne także wtedy, gdy produkt na tym SHA zachowuje się dobrze (ADR 0023).
-Sprawdzenie, które PR zmienia, to także inne sprawdzenie, którego wynik PR zmienia nowym testem, wpisem albo konfiguracją: gdy przez tę zmianę przepuszcza ono przypadek, który według swojej reguły powinno zgłosić, to też Ważne (np. #670: nowy test struktury trafia do testów nocnych mutacji i zabija mutanta samą zmianą tekstu linii, więc noc nie zgłasza linii bez testu zachowania).
+Sprawdzenie, które PR zmienia, to także inne sprawdzenie, którego wynik PR zmienia nowym testem, wpisem albo konfiguracją: gdy przez tę zmianę przepuszcza ono przypadek, który według swojej reguły powinno zgłosić, to też Ważne (#670: nowy test struktury zabija nocnego mutanta samą zmianą tekstu linii).
 
-Drobne znalezisko to luka bez defektu: przeżyta mutacja w kodzie, który zachowuje się poprawnie, także w nowym kodzie, którego merge-base nie ma (wyjątek: mutacja `WYKRYTA` na merge-base, a `NIEWYKRYTA` na HEAD, to test, który przestał sprawdzać, czyli Ważne), nieaktualne zdanie w dokumencie, kosztowna, ale poprawna droga.
-Przeżyta mutacja w kodzie sprawdzenia też jest Drobna, gdy nie odtworzyłeś przypadku, który sprawdzenie przepuszcza wbrew swojej regule.
+Drobne to luka bez defektu, a jego `Rodzaj:` to `mutacja` (przeżyta mutacja w kodzie, który na HEAD działa dobrze; `WYKRYTA` na merge-base, a `NIEWYKRYTA` na HEAD, to Ważne), `proza` (nieaktualne zdanie), `koszt` (kosztowna, ale poprawna droga), `standard` (punkt `CODING_STANDARDS.md`) albo `sprzed` (niżej).
+Przeżyta mutacja w kodzie sprawdzenia też jest Drobna, gdy nie odtworzyłeś przypadku, który przepuszcza ono wbrew regule.
+Defekt na HEAD, którego merge-base nie ma, nie ma rodzaju: jest Ważny i przy rzadkim wejściu (#1100, #438).
 Czysty PR z nowym sprawdzeniem, w którym nie odtworzyłeś dziury, dostaje więc `PASS`.
 Drobnych podaj najwyżej 3, najważniejsze.
 Defekt, który zmiana PR wywołuje albo ujawnia, liczy się do werdyktu także wtedy, gdy siedzi w pliku, którego PR nie zmienia (np. nowa konfiguracja uruchamia niezmieniony kod w nowym stanie).
@@ -65,6 +66,7 @@ Szczebel: <(a)–(e)> - <zdanie, czemu ten>
 Mechanizm: <architektura|refaktor|lint|test|weryfikacja>
 ### D1. <luka jednym zdaniem>
 Gdzie: <plik:linia>
+Rodzaj: <mutacja|proza|koszt|standard|sprzed>
 ### Mutacja W<n> r<k>
 ~~~
 [{"nazwa": "<jaki błąd przywraca>", "zmiany": [["<plik>", "<kotwica: tekst HEAD, który stoi w pliku raz>", "<zamiana>"]]}]

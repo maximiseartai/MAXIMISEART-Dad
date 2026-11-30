@@ -20,6 +20,7 @@ import ponowny_przeglad
 import potomne
 import reguly_bazy
 import rejestr_korzeni
+import rodzaj_drobnego
 from repo import MAIN, REMOTE, ROOT
 import repo
 import stan_pr
@@ -159,7 +160,7 @@ RETRYING_PARENT = "SCAL_PR_RODZIC_PONAWIA"
 MERGE_LOCK = "scal-pr-merge.lock"
 MOVED_RETRIES = 3
 BASE_MOVED_EXIT = 3
-RULES = (testy_scalenia.ZASADY, werdykt_pr.ZASADY, limit_rund.ZASADY, ponowny_przeglad.ZASADY, bramka_korzenia.ZASADY, stawka_przegladu.ZASADY, bramka_straznika.ZASADY, szczebel_straznika.ZASADY, straznik.ZASADY, reguly_bazy.ZASADY, rejestr_korzeni.ZASADY, naprawia.ZASADY, kontekst_przegladu.ZASADY)
+RULES = (testy_scalenia.ZASADY, werdykt_pr.ZASADY, limit_rund.ZASADY, ponowny_przeglad.ZASADY, bramka_korzenia.ZASADY, stawka_przegladu.ZASADY, bramka_straznika.ZASADY, szczebel_straznika.ZASADY, rodzaj_drobnego.ZASADY, straznik.ZASADY, reguly_bazy.ZASADY, rejestr_korzeni.ZASADY, naprawia.ZASADY, kontekst_przegladu.ZASADY)
 EXAMPLES = """\
     .venv/bin/python tools/scal_pr.py 336               # sprawdza i scala
     .venv/bin/python tools/scal_pr.py 336 --bez-merge   # tylko sprawdza
@@ -208,7 +209,7 @@ def _problems(pull: Pull) -> list[str]:
     if pull.from_fork:
         problems.append("PR z forka")
     template = werdykt_pr.deployment(pull.base, szablon_werdyktu.ADR)
-    consent = [stan_pr.ci_problem(pull), _body_problem(pull.body, TEMPLATE.read_text(encoding="utf-8")), werdykt_pr.consent_problem(pull, template, mechanism=werdykt_pr.deployment(pull.base, szablon_werdyktu.MECHANISM_ADR)), limit_rund.deployed_problem(pull)]
+    consent = [stan_pr.ci_problem(pull), _body_problem(pull.body, TEMPLATE.read_text(encoding="utf-8")), werdykt_pr.consent_problem(pull, template, mechanism=werdykt_pr.deployment(pull.base, szablon_werdyktu.MECHANISM_ADR), kinds=rodzaj_drobnego.applies(pull)), limit_rund.deployed_problem(pull)]
     guarded = bramka_straznika.applies(pull)
     return [*problems, *filter(None, consent), *bramka_korzenia.problems(pull, werdykt_pr.deployment(pull.base, bramka_korzenia.MARKER), guarded=guarded)]
 
@@ -304,7 +305,7 @@ def _publish_verdict(pull: Pull, path: Path) -> int:
         print(f"WERDYKT ODMOWA | #{pull.number} | {limit}")
         return 1
     deployed = werdykt_pr.deployment(pull.base, szablon_werdyktu.ADR)
-    if problems := werdykt_pr.publish_problems(text, pull, deployed, mechanism=werdykt_pr.deployment(pull.base, szablon_werdyktu.MECHANISM_ADR)):
+    if problems := werdykt_pr.publish_problems(text, pull, deployed, mechanism=werdykt_pr.deployment(pull.base, szablon_werdyktu.MECHANISM_ADR), kinds=rodzaj_drobnego.applies(pull)):
         print(f"WERDYKT ODMOWA | #{pull.number} | {'; '.join(problems)}; popraw {path} i uruchom ponownie")
         return 1
     url = github.gh("pr", "comment", str(pull.number), "--body-file", str(path)).strip()

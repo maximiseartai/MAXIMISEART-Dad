@@ -17,7 +17,9 @@ Każdy blok i każda linia akapitu ma miejsce w szablonie, a każda inna to odmo
   <id> jak #N W<n> r<k>``, ``Idiom: <id>`` albo ``Idiom: bez reguły <klasa> jak #N W<n> r<k>`` z klasą z zamkniętej
   listy ``CLASSES``; ``<id>`` to pole ``id`` reguły ast-grep, klucz ``banned-api`` albo ``id`` kontraktu
   import-linter, bez spacji (``RULE_ID``);
-- Drobne to nagłówek ``### D<n>. <zdanie>`` i jedna linia ``Gdzie: <plik:linia>``;
+- Drobne to nagłówek ``### D<n>. <zdanie>``, linia ``Gdzie: <plik:linia>`` i linia ``Rodzaj: <rodzaj>`` z jednym
+  rodzajem luki bez defektu z zamkniętej listy ``MinorKind``; pole Rodzaj obowiązuje w wątku według
+  ``rodzaj_drobnego.applies``, a poza nim może stać, z wartością z listy;
 - Ważne stoją przed Drobnymi, numery idą od 1 bez przerw, a ich liczby zgadzają się z linią ``Znaleziska:``;
 - blok mutacji recenzenta (``mutacja_recenzenta``) to nagłówek ``### Mutacja W<n> r<k>`` przed ``## Sprawdzone``
   i pod nim tylko blok kodu ``` bez nazwy języka z JSON pliku mutacji z kluczami ``nazwa`` i ``zmiany``, bez zmian
@@ -108,7 +110,20 @@ class Mechanism(StrEnum):
     WERYFIKACJA = "weryfikacja"
 
 
+class MinorKind(StrEnum):
+    """Rodzaj Drobnego z pola ``Rodzaj:``: luka bez defektu ze skilla ``przeglad`` („Co jest porażką”)."""
+
+    MUTACJA = "mutacja"
+    PROZA = "proza"
+    KOSZT = "koszt"
+    STANDARD = "standard"
+    SPRZED = "sprzed"
+
+
 MECHANISM_FORM = f"{MECHANISM_FIELD} <{'|'.join(Mechanism)}>"
+MINOR_KIND_FIELD = "Rodzaj:"
+MINOR_KIND_FORM = f"{MINOR_KIND_FIELD} <{'|'.join(MinorKind)}>"
+MINOR_KIND_REFUSAL = "defekt zachowania na HEAD, którego nie powtarzasz na merge-base, nie ma rodzaju Drobnego: to Ważne, także gdy jego wejście jest rzadkie albo dziś go nie ma"
 MECHANISM_RESOLUTION = re.compile(rf"{MECHANISM_START}(W\d+) r(\d+): ({'|'.join(Mechanism)}) - (\S.*)")
 MECHANISM_RESOLUTION_FORM = f"{MECHANISM_START}W<n> r<runda>: <{'|'.join(Mechanism)}> - zdanie"
 
@@ -365,11 +380,23 @@ def _major(label: str, block: Sequence[Item], roots: list[Root], *, mechanism: b
     return [*problems, *(f"{label}: {last}, a jest {item.shown()}" for item in after)]
 
 
-def _minor(label: str, block: Sequence[Item]) -> list[str]:
+def _minor(label: str, block: Sequence[Item], *, kinds: bool) -> list[str]:
+    """Co poprawić w Drobnym ``label`` z jednostkami ``block`` pod nagłówkiem; ``kinds`` mówi, czy w wątku obowiązuje
+    pole ``Rodzaj:`` (``rodzaj_drobnego.applies``), a pole z wartością spoza ``MinorKind`` to odmowa w każdym wątku."""
+
     where = _value(block[0], "Gdzie:") if block else None
     if where is None:
         return [f"{label}: po nagłówku jedna linia „Gdzie: <plik:linia>”, a jest {block[0].shown() if block else 'koniec'}"]
-    return [*([] if where else [f"{label}: puste pole Gdzie"]), *(f"{label}: Drobne ma tylko pole Gdzie, a jest {item.shown()}" for item in block[1:])]
+    problems = [] if where else [f"{label}: puste pole Gdzie"]
+    rest = list(block[1:])
+    kind = _value(rest[0], MINOR_KIND_FIELD) if rest else None
+    if kind is not None:
+        rest.pop(0)
+        if kind not in MinorKind:
+            problems.append(f"{label}: „{MINOR_KIND_FIELD} {kind}” to nie „{MINOR_KIND_FORM}”, a {MINOR_KIND_REFUSAL}")
+    elif kinds:
+        problems.append(f"{label}: po Gdzie linia „{MINOR_KIND_FORM}”, a jest {rest[0].shown() if rest else 'koniec'}; {MINOR_KIND_REFUSAL}")
+    return [*problems, *(f"{label}: Drobne ma tylko pole Gdzie i pole Rodzaj, a jest {item.shown()}" for item in rest)]
 
 
 def _mutation(named: re.Match[str], block: Sequence[Item], mutations: list[mutacja_recenzenta.Block]) -> list[str]:
@@ -408,22 +435,23 @@ def _root_problems(roots: Sequence[Root], codes: Callable[[], frozenset[str]]) -
     return problems
 
 
-def problems(html: str, declared: tuple[int, int] | None, codes: Callable[[], frozenset[str]], *, mechanism: bool) -> list[str]:
+def problems(html: str, declared: tuple[int, int] | None, codes: Callable[[], frozenset[str]], *, mechanism: bool, kinds: bool) -> list[str]:
     """Co poprawić w treści werdyktu: ``html`` to HTML renderera GitHuba dla linii pod dwiema pierwszymi (pusty, gdy
     ich nie ma), ``declared`` liczby Ważnych i Drobnych z linii ``Znaleziska:`` (``None``, gdy jej nie ma),
-    ``codes`` czyta kody listy na HEAD PR, gdy jest pole Korzeń albo punkt rozstrzygnięcia, a ``mechanism`` mówi, czy
-    w wątku obowiązuje pole Mechanizm (``MECHANISM_ADR``)."""
+    ``codes`` czyta kody listy na HEAD PR, gdy jest pole Korzeń albo punkt rozstrzygnięcia, ``mechanism`` mówi, czy
+    w wątku obowiązuje pole Mechanizm (``MECHANISM_ADR``), a ``kinds``, czy pole Rodzaj Drobnego
+    (``rodzaj_drobnego.applies``)."""
 
-    found, findings = _read(items(html), declared, mechanism=mechanism)
+    found, findings = _read(items(html), declared, mechanism=mechanism, kinds=kinds)
     found.extend(_root_problems([*findings.majors, *findings.resolutions], codes))
     return [*found, f"wzór ({SKILL.relative_to(ROOT).as_posix()}): {template()}"] if found else []
 
 
 def findings(units: Sequence[Item]) -> Findings:
-    return _read(units, None, mechanism=False)[1]
+    return _read(units, None, mechanism=False, kinds=False)[1]
 
 
-def _read(units: Sequence[Item], declared: tuple[int, int] | None, *, mechanism: bool) -> tuple[list[str], Findings]:
+def _read(units: Sequence[Item], declared: tuple[int, int] | None, *, mechanism: bool, kinds: bool) -> tuple[list[str], Findings]:
     found: list[str] = []
     roots: list[Root] = []
     mutations: list[mutacja_recenzenta.Block] = []
@@ -453,7 +481,7 @@ def _read(units: Sequence[Item], declared: tuple[int, int] | None, *, mechanism:
             roots.append(Root(label, False, None))
             found.extend(_major(label, block, roots, mechanism=mechanism))
         else:
-            found.extend(_minor(label, block))
+            found.extend(_minor(label, block, kinds=kinds))
         index = after
     if declared is not None and (counts["W"], counts["D"]) != declared:
         found.append(f"w treści Ważne {counts['W']} i Drobne {counts['D']}, a linia Znaleziska mówi Ważne {declared[0]}, Drobne {declared[1]}")

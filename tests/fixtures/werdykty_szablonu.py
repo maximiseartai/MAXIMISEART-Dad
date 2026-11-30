@@ -2,7 +2,9 @@
 
 ``PRZECHODZA`` to treści w szablonie, ``ODMOWY`` treści poza nim z liczbami z linii ``Znaleziska:`` i fragmentem
 przyczyny odmowy, ``PRZED_MECHANIZMEM`` i ``ODMOWY_PRZED_MECHANIZMEM`` to samo w wątku, w którym pole Mechanizm nie
-obowiązuje, ``WERDYKTY`` treści testów przepływu ``tools/scal_pr.py``, a ``PONOWNE`` treści werdyktu ponownego
+obowiązuje, ``PRZED_RODZAJEM`` i ``ODMOWY_PRZED_RODZAJEM`` w wątku, w którym nie obowiązuje pole Rodzaj Drobnego
+(``rodzaj_drobnego.applies``: Drobne bez pola przechodzi, a pole spoza listy nie), ``DEFEKT_RZADKIEGO_WEJSCIA`` to
+wymyślone Drobne, które nazywa defekt na HEAD i obniża go rzadkością wejścia, ``WERDYKTY`` treści testów przepływu ``tools/scal_pr.py``, a ``PONOWNE`` treści werdyktu ponownego
 przeglądu z punktem ``Ponowny przegląd:`` i bez niego. Wymagania bierzemy z docstringu
 ``szablon_werdyktu`` i ze skilla ``przeglad``: pola liczą się tylko poza blokami kodu, które wyznacza GitHub
 (ogrodzone ``` i ~~~ oraz wcięte o cztery spacje), Dowód ma najwyżej 5 linii po najwyżej 300 znaków.
@@ -32,13 +34,14 @@ LINES = (
     "Mechanizm: test",
     "### D1. Nieaktualne zdanie.",
     "Gdzie: AGENTS.md:60",
+    "Rodzaj: proza",
     "## Sprawdzone",
     "- szybko: SZYBKO OK",
 )
-HEADING, WHERE, EVIDENCE, ROOT, RUNG, MECHANISM, MINOR, MINOR_WHERE, CHECKED, POINT = LINES
+HEADING, WHERE, EVIDENCE, ROOT, RUNG, MECHANISM, MINOR, MINOR_WHERE, MINOR_KIND, CHECKED, POINT = LINES
 MAJOR_LINES = LINES[: LINES.index(MINOR)]
 NEW_ROOT = "Korzeń: NOWY R-NOWY-KOD - opis kodu, którego nie ma na liście."
-MINOR_LINES = (MINOR, MINOR_WHERE)
+MINOR_LINES = (MINOR, MINOR_WHERE, MINOR_KIND)
 END_LINES = (CHECKED, POINT)
 QUOTE = "cytat z polem albo nagłówkiem w Dowodzie ujmij w blok kodu ```"
 
@@ -65,6 +68,11 @@ def _with_mutation(*block: str) -> str:
 
 
 MECHANIZMY = ("architektura", "refaktor", "lint", "test", "weryfikacja")
+RODZAJE = ("mutacja", "proza", "koszt", "standard", "sprzed")
+DEFEKT_RZADKIEGO_WEJSCIA = (
+    "### D1. Zły port w adresie przekierowania kończy wysyłkę wyjątkiem zamiast braku odpowiedzi, a usługa takiego adresu nie wysyła.",
+    "Gdzie: kod/przekierowanie.py:12",
+)
 IDIOMY = {
     "drugie-wystapienie": "Idiom: komentarz-w-src jak #1553 W1 r2",
     "ucieczka-reguly": "Idiom: os.name",
@@ -85,6 +93,7 @@ PRZECHODZA = {
     "cytat-pola-we-wcietym-bloku-kodu": _replaced(EVIDENCE, "Dowód: grep:", "", "    Gdzie: tools/x.py:3", "    Korzeń: R-NIE-MA - cytat", ""),
     "linia-dowodu-300-znakow-w-bloku-kodu": _replaced(EVIDENCE, "Dowód:", "```", "x" * 300, "```"),
     **{f"mechanizm-{name}": _replaced(MECHANISM, f"Mechanizm: {name}") for name in MECHANIZMY},
+    **{f"rodzaj-{name}": _replaced(MINOR_KIND, f"Rodzaj: {name}") for name in RODZAJE},
     "mutacja-recenzenta": _with_mutation(*_mutation()),
     "rozstrzygniecie-szczebla": _text(*LINES, "- Mechanizm W1 r1: test - reguła ast-grep alarmuje w ponad 10% PR-ów."),
     "mutacja-recenzenta-dwoch-waznych-z-roznych-rund": _with_mutation(*_mutation(), *_mutation(label="W2 r1"), *_mutation(label="W1 r2")),
@@ -138,6 +147,13 @@ ODMOWY: dict[str, tuple[str, tuple[int, int], str]] = {
     "numer-nie-po-kolei": (_text(HEADING.replace("W1", "W2"), *LINES[1:]), (1, 1), "W2: to 1. Ważne"),
     "naglowek-czwartego-stopnia": (_text("#" + HEADING, *LINES[1:]), (1, 1), "blok <h4> „W1. Odmowa gubi przyczynę.”"),
     "drobne-z-drugim-polem": (_replaced(MINOR_WHERE, MINOR_WHERE, "Dowód: zdanie"), (1, 1), "D1: Drobne ma tylko pole Gdzie"),
+    "drobne-bez-rodzaju": (_replaced(MINOR_KIND), (1, 1), "D1: po Gdzie linia „Rodzaj: <mutacja|proza|koszt|standard|sprzed>”, a jest koniec"),
+    "drobne-rzadkie-wejscie-bez-rodzaju": (_text(*MAJOR_LINES, *DEFEKT_RZADKIEGO_WEJSCIA, *END_LINES), (1, 1), "nie ma rodzaju Drobnego: to Ważne, także gdy jego wejście jest rzadkie"),
+    "drobne-rodzaj-rzadkie-wejscie": (_text(*MAJOR_LINES, *DEFEKT_RZADKIEGO_WEJSCIA, "Rodzaj: rzadkie wejście", *END_LINES), (1, 1), "D1: „Rodzaj: rzadkie wejście” to nie „Rodzaj: <mutacja|proza|koszt|standard|sprzed>”, a defekt"),
+    "puste-pole-rodzaj": (_replaced(MINOR_KIND, "Rodzaj:"), (1, 1), "D1: „Rodzaj: ” to nie „Rodzaj: <"),
+    "rodzaj-wielka-litera": (_replaced(MINOR_KIND, "Rodzaj: Mutacja"), (1, 1), "D1: „Rodzaj: Mutacja” to nie"),
+    "rodzaj-przed-gdzie": (_text(*MAJOR_LINES, MINOR, MINOR_KIND, MINOR_WHERE, *END_LINES), (1, 1), "D1: po nagłówku jedna linia „Gdzie: <plik:linia>”, a jest linia „Rodzaj: proza”"),
+    "dwa-rodzaje": (_replaced(MINOR_KIND, MINOR_KIND, "Rodzaj: koszt"), (1, 1), "D1: Drobne ma tylko pole Gdzie i pole Rodzaj, a jest linia „Rodzaj: koszt”"),
     "proza-poza-szablonem": (_text("Recenzent pisze prozą.", "", *LINES), (1, 1), "linia „Recenzent pisze prozą.” to nie nagłówek"),
     "bez-sprawdzone": (_text(*MAJOR_LINES, *MINOR_LINES), (1, 1), "brak „## Sprawdzone”"),
     "sprawdzone-bez-punktow": (_text(*MAJOR_LINES, *MINOR_LINES, CHECKED), (1, 1), "„## Sprawdzone” ma 0 punktów"),
@@ -174,6 +190,13 @@ PRZED_MECHANIZMEM = {
     "szablon-z-mechanizmem": TEMPLATE,
     **{f"idiom-{name}": _replaced(MECHANISM, line) for name, line in IDIOMY.items()},
 }
+PRZED_RODZAJEM = {
+    "drobne-bez-rodzaju": _replaced(MINOR_KIND),
+    "drobne-z-rodzajem": TEMPLATE,
+}
+ODMOWY_PRZED_RODZAJEM: dict[str, tuple[str, tuple[int, int], str]] = {
+    "rodzaj-rzadkie-wejscie": (_text(*MAJOR_LINES, *DEFEKT_RZADKIEGO_WEJSCIA, "Rodzaj: rzadkie wejście", *END_LINES), (1, 1), "D1: „Rodzaj: rzadkie wejście” to nie"),
+}
 ODMOWY_PRZED_MECHANIZMEM: dict[str, tuple[str, tuple[int, int], str]] = {
     "proza-po-idiomie": (_replaced(MECHANISM, "Idiom: os.name", "Dalsza proza."), (1, 1), "W1: po Szczeblu tylko pole Mechanizm: albo Idiom:, a jest linia „Dalsza proza.”"),
     "mechanizm-spoza-piramidy": (_replaced(MECHANISM, "Mechanizm: typ"), (1, 1), "W1: „Mechanizm: typ” to nie „Mechanizm: <"),
@@ -201,7 +224,8 @@ OTHER_WHERE = "Gdzie: kod/drugi.py:3"
 OTHER_ROOT = "Korzeń: R-DRUGA-DROGA - druga droga do tego samego."
 WERDYKTY = {
     "sprawdzone": _text("## Sprawdzone", "- diff"),
-    "drobne": _text("### D1. Nazwa.", "Gdzie: kod/inne.py:1", "## Sprawdzone", "- diff"),
+    "drobne": _text("### D1. Nazwa.", "Gdzie: kod/inne.py:1", "Rodzaj: mutacja", "## Sprawdzone", "- diff"),
+    "drobne-bez-rodzaju": _text("### D1. Nazwa.", "Gdzie: kod/inne.py:1", "## Sprawdzone", "- diff"),
     "wazne": _text(*_MAJOR, "## Sprawdzone", "- diff"),
     "proza": "Wszystko dobrze, bez uwag.",
     # Blok mutacji dowodu ``pytest`` (``tests/test_na_scalonych_pr.py``): FAIL z blokiem, którego kotwicy nie ma na HEAD,
@@ -224,7 +248,7 @@ WERDYKTY = {
         *LINES[: LINES.index(MECHANISM)], "Mechanizm: lint", "### W2. Druga droga obok właściciela.", WHERE, EVIDENCE, NEW_ROOT, RUNG, "Mechanizm: architektura", "## Sprawdzone", "- diff"
     ),
     "wazne-lint-z-nowym-kodem": _text(HEADING, WHERE, EVIDENCE, NEW_ROOT, RUNG, "Mechanizm: lint", "## Sprawdzone", "- diff"),
-    "wazne-gdzie-indziej-drobne-tu": _text(_MAJOR[0], OTHER_WHERE, _MAJOR[2], OTHER_ROOT, _MAJOR[4], "### D1. Nazwa.", "Gdzie: kod/inne.py:1", "## Sprawdzone", "- diff"),
+    "wazne-gdzie-indziej-drobne-tu": _text(_MAJOR[0], OTHER_WHERE, _MAJOR[2], OTHER_ROOT, _MAJOR[4], "### D1. Nazwa.", "Gdzie: kod/inne.py:1", "Rodzaj: mutacja", "## Sprawdzone", "- diff"),
 }
 
 # Treść werdyktu ponownego przeglądu tego samego HEAD i czy ma punkt „Ponowny przegląd: <zdanie>” w „## Sprawdzone”
@@ -263,6 +287,8 @@ def bodies() -> list[str]:
         *(text for text, _, _ in ODMOWY.values()),
         *PRZED_MECHANIZMEM.values(),
         *(text for text, _, _ in ODMOWY_PRZED_MECHANIZMEM.values()),
+        *PRZED_RODZAJEM.values(),
+        *(text for text, _, _ in ODMOWY_PRZED_RODZAJEM.values()),
         *WERDYKTY.values(),
         *(text for text, _ in PONOWNE.values()),
     ]
