@@ -17,7 +17,7 @@ from rozliczenia.centrum.contract.quantity_rules import DeviceComponent, RuleEdi
 from rozliczenia.centrum.device_forms import DeviceEdit
 from rozliczenia.centrum.log import CentrumLog
 from rozliczenia.centrum.platform import Autostart
-from rozliczenia.centrum.rule_sentences import rule_sentence
+from rozliczenia.centrum.rule_sentences import first_spellings, rule_sentence
 from rozliczenia.centrum.scope import ALWAYS, CentrumFunction, Part, Scope
 from rozliczenia.centrum.settings.activity_legend import LEGEND, Codes, activity_legend, code_ids, legend_refusal
 from rozliczenia.centrum.settings.autostart import AUTOSTART, AutostartPlace, Unsupported
@@ -178,15 +178,22 @@ def _readable(value: T | Unreadable) -> T:
 
 
 @final
-@dataclass(frozen=True)
 class ShownDevices:
-    _components: tuple[Component, ...]
+    """Lista Urządzeń do pokazania: formy składników dla okna Ustawień i pierwszy zapis każdego składnika dla zdań
+    reguł, bez składników, więc żadna droga do niej (wzorzec klasy, ``dataclasses``, ``vars``, atrybut) nie daje
+    Listy, którą Centrum liczy."""
+
+    __slots__ = ("_forms", "_spellings")
+
+    def __init__(self, components: tuple[Component, ...]) -> None:
+        self._forms = tuple(device_forms.device_component(component) for component in components)
+        self._spellings = first_spellings(components)
 
     def forms(self) -> list[DeviceComponent]:
-        return [device_forms.device_component(component) for component in self._components]
+        return list(self._forms)
 
     def sentence(self, rule: QuantityRule, names: Mapping[str, str]) -> list[SentencePart]:
-        return rule_sentence(rule, self._components, names)
+        return rule_sentence(rule, self._spellings, names)
 
 
 @final

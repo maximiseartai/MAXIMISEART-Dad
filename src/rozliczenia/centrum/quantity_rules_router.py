@@ -17,7 +17,7 @@ from rozliczenia.centrum.device_forms import AddComponent, ChangeComponent, Devi
 from rozliczenia.centrum.device_suggestions import device_suggestions
 from rozliczenia.centrum.quantity_rules_preview import RecentCollectiveFiles, preview
 from rozliczenia.centrum.rule_forms import SCOPES, component_field, edited_id, form_of
-from rozliczenia.centrum.rule_sentences import component_sentence, rule_sentence
+from rozliczenia.centrum.rule_sentences import component_sentence, first_spellings, rule_sentence
 from rozliczenia.centrum.settings.files import FieldProblem, Unreadable
 from rozliczenia.centrum.settings.owner import (
     CentrumSettings,
@@ -197,7 +197,7 @@ def quantity_rules_router(settings: CentrumSettings, price_list: PriceList, rece
         names = price_list.names()
 
         def sentence(rule: QuantityRule) -> list[SentencePart]:
-            return rule_sentence(rule, after.devices.components, names)
+            return rule_sentence(rule, first_spellings(after.devices.components), names)
 
         rule = next((rule for rule in after.rules if rule.id == rule_id), None)
         shown = None if rule is None else sentence(rule)

@@ -8,7 +8,7 @@ from typing import Final
 
 import yaml
 
-from rozliczenia.centrum.rule_sentences import plain_sentence, rule_sentence
+from rozliczenia.centrum.rule_sentences import first_spellings, plain_sentence, rule_sentence
 from rozliczenia.centrum.settings import messages
 from rozliczenia.centrum.settings.files import EntriesById, FieldProblem, KeyChange, SettingsFile, settings_yaml
 from rozliczenia.quantity_engine import (
@@ -204,7 +204,7 @@ def dad_rules_problem(
         problem = _refusal((rule,), devices)
         if problem is not None and problem.component is not None:
             name = unlisted(problem.component)
-            sentence = plain_sentence(rule_sentence(rule, devices, names(), unlisted={problem.component: name}))
+            sentence = plain_sentence(rule_sentence(rule, first_spellings(devices), names(), unlisted={problem.component: name}))
             return UnlistedComponent(None, messages.rule_needs_component(name, sentence), problem.component)
     problem = _refusal(rules, devices)
     return None if problem is None else FieldProblem(None, problem.message)
@@ -251,7 +251,7 @@ def _lost_component(
             continue
         if release and supplied.get(problem.component) != kept.get(problem.component):
             continue
-        sentence = plain_sentence(rule_sentence(rule, before, names()))
+        sentence = plain_sentence(rule_sentence(rule, first_spellings(before), names()))
         return FieldProblem(None, messages.component_used_by_rule(_name(problem.component, before), sentence))
     return None
 
