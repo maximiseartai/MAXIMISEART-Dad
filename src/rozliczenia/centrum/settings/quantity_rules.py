@@ -200,12 +200,11 @@ def dad_devices_edit(edit: DevicesEdit, rules: tuple[QuantityRule, ...], names: 
 def dad_rules_problem(
     rules: tuple[QuantityRule, ...], devices: tuple[Component, ...], names: ColumnNames, unlisted: Callable[[str], str]
 ) -> FieldProblem | None:
-    listed = DeviceList(devices)
     for rule in rules:
         problem = _refusal((rule,), devices)
         if problem is not None and problem.component is not None:
             name = unlisted(problem.component)
-            sentence = plain_sentence(rule_sentence(rule, listed, names(), unlisted={problem.component: name}))
+            sentence = plain_sentence(rule_sentence(rule, devices, names(), unlisted={problem.component: name}))
             return UnlistedComponent(None, messages.rule_needs_component(name, sentence), problem.component)
     problem = _refusal(rules, devices)
     return None if problem is None else FieldProblem(None, problem.message)
@@ -246,14 +245,13 @@ def _lost_component(
 ) -> FieldProblem | None:
     kept = {component.id: component for component in before}
     supplied = {component.id: component for component in final}
-    listed = DeviceList(before)
     for rule in rules:
         problem = _refusal((rule,), after)
         if problem is None or problem.component is None:
             continue
         if release and supplied.get(problem.component) != kept.get(problem.component):
             continue
-        sentence = plain_sentence(rule_sentence(rule, listed, names()))
+        sentence = plain_sentence(rule_sentence(rule, before, names()))
         return FieldProblem(None, messages.component_used_by_rule(_name(problem.component, before), sentence))
     return None
 

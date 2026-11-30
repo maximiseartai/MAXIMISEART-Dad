@@ -180,7 +180,7 @@ def _readable(value: T | Unreadable) -> T:
 @dataclass(frozen=True)
 class ShownQuantityRules:
     rules: tuple[QuantityRule, ...]
-    devices: DeviceList
+    devices: tuple[Component, ...]
 
 
 @final
@@ -624,7 +624,7 @@ class CentrumSettings:
         shown = quantity_rules(usable_rules, usable_devices)
         return QuantityRulesView(
             shown if unreadable is None else unreadable,
-            ShownQuantityRules(shown.rules, shown.devices),
+            ShownQuantityRules(shown.rules, shown.devices.components),
             _problem(rules, RULES, messages.unreadable) or (waiting if isinstance(waiting, FieldProblem) else None),
             _problem(devices, DEVICES, messages.unreadable) or taken_problem(usable_rules, usable_devices),
             source_rules,

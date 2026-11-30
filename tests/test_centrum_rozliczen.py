@@ -3604,13 +3604,13 @@ def test_nowa_regula_dostaje_najmniejszy_numer_ktorego_nie_ma_zadna_regula_ani_h
 def test_dni_warunku_daty_w_zdaniu_reguly_po_kolei_a_trzy_i_wiecej_z_rzedu_jako_przedzial(days: list[int], shown: str) -> None:
     [rule] = _added_rules(_rule_form(_date(days)))
 
-    assert plain_sentence(rule_sentence(rule, DeviceList(()), {})) == f"Jeśli DATA to {shown} od 17:00, to wpisz 45 w N."
+    assert plain_sentence(rule_sentence(rule, (), {})) == f"Jeśli DATA to {shown} od 17:00, to wpisz 45 w N."
 
 
 def test_skladnik_spoza_listy_bez_nazwy_od_wolajacego_ma_w_zdaniu_reguly_swoj_identyfikator() -> None:
     [rule] = _added_rules(_rule_form({"kind": "component", "component": "modem-x", "negated": False}))
 
-    assert plain_sentence(rule_sentence(rule, DeviceList(()), {})) == "Jeśli URZĄDZENIA zawierają „modem-x”, to wpisz 45 w N."
+    assert plain_sentence(rule_sentence(rule, (), {})) == "Jeśli URZĄDZENIA zawierają „modem-x”, to wpisz 45 w N."
 
 
 @pytest.mark.parametrize(

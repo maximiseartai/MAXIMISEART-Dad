@@ -13,7 +13,6 @@ from rozliczenia.quantity_engine import (
     ContainsComponent,
     ContractFirstWord,
     DeviceGroup,
-    DeviceList,
     DevicesText,
     Fill,
     HasGroup,
@@ -32,9 +31,9 @@ _NONE: Final[Mapping[str, str]] = MappingProxyType({})
 
 
 def rule_sentence(
-    rule: QuantityRule, devices: DeviceList, names: Mapping[str, str], *, unlisted: Mapping[str, str] = _NONE
+    rule: QuantityRule, devices: tuple[Component, ...], names: Mapping[str, str], *, unlisted: Mapping[str, str] = _NONE
 ) -> list[SentencePart]:
-    components = {**unlisted, **{component.id: component.spellings[0] for component in devices.components}}
+    components = {**unlisted, **{component.id: component.spellings[0] for component in devices}}
     held = [_condition(condition, components) for condition in rule.conditions if not condition.negated]
     excepted = [_condition(condition, components) for condition in rule.conditions if condition.negated]
     action = _action(rule.action, components, names)
