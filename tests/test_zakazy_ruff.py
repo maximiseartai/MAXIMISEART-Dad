@@ -718,6 +718,11 @@ ZNANE_LUKI_TRESCI_Z_WYDANIA = {
         + "def foldery(snapshot: SettingsSnapshot) -> FolderSettings:\n    try:\n        return snapshot.folders\n"
         "    except Refusal:\n        return FolderSettings()\n"
     ),
+    "reguły do pokazania z Listą Urządzeń, którą się liczy: ta sama krotka reguł co w regułach liczonych": (
+        _GLOWA_WIDOKU.format(importy="from rozliczenia.quantity_engine import QuantityRules")
+        + "def reguly(settings: CentrumSettings) -> QuantityRules:\n    view = settings.quantity_rules()\n"
+        "    return QuantityRules(view.shown.rules, view.rules.devices)\n"
+    ),
     "składniki Listy Urządzeń do pokazania złożone na nowo w listę, którą się liczy": (
         _GLOWA_WIDOKU.format(importy="from rozliczenia.quantity_engine import DeviceList")
         + "def urzadzenia(settings: CentrumSettings) -> DeviceList:\n    return DeviceList(settings.quantity_rules().shown.devices)\n"
@@ -767,7 +772,7 @@ def test_tresc_z_wydania_poza_wlascicielem_nie_przechodzi_a_znane_luki_przechodz
     | odczyt pliku spod typu: ``snapshot.workers._read`` | łapie (ruff ``SLF001``) | ``DROGI_TRESCI_Z_WYDANIA`` |
     | Lista Wykonawców do pokazania jako liczona: ``settings.view().workers.shown()`` | łapie (mypy: ``ShownWorkers``) | ``DROGI_TRESCI_Z_WYDANIA`` |
     | pusta lista w gałęzi unii na jawne żądanie: ``snapshot.workers.counted_or_unreadable()`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
-    | części widoku złożone na nowo: ``DeviceList(shown.devices)``, ``WorkerList(shown.workers, shown.unresolved)`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
+    | części widoku złożone na nowo: ``DeviceList(shown.devices)``, ``QuantityRules(shown.rules, view.rules.devices)``, ``WorkerList(shown.workers, shown.unresolved)`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
     | wartość domyślna opisu pliku: ``SETTLEMENT_MAIL.default`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
     | refleksja po nazwie: ``getattr(settlement_mailing, "DEFAULT_SETTLEMENT_MAIL")`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
     | ``# noqa: TID251`` na linii importu | łapie | ``tests/test_zapadki.py::test_zadna_linia_repo_nie_tlumi_zakazu_ruff`` |
