@@ -7,7 +7,7 @@ description: Przegląd PR - co jest porażką i który plik skilla czyta autor, 
 
 `PASS` mówi też, że skille `verify-*` z linii `SKILLE VERIFY` przeszły na tym SHA (gotowość w `tools/scal_pr.py --help`).
 Zlecenie przeglądu i brief koordynatora dodają tylko cel i punkty do sprawdzenia, a co jest Ważne, jakie dowody i jak opublikować werdykt, ustala ten skill.
-Punkt do sprawdzenia może być tezą koordynatora, bo Ważne z tezy stoi na tym samym powtarzalnym dowodzie co każde inne, więc werdykt nie oddziela znalezisk z tez od własnych (#950).
+Ważne z tezy koordynatora stoi na tym samym powtarzalnym dowodzie co inne, więc werdykt go nie wyróżnia (#950).
 
 ## Pliki trybów
 
@@ -27,7 +27,7 @@ W tym repo Ważne były zwykle:
 - mechanizm (reguła, narzędzie, krok skilla albo opcja issue `decyzja-maksa`), w którym krok powtarzany przy każdym wpisie, merge'u, wyjątku albo biegu czeka na zgodę albo czynność Maksa, choć nie należy do rodzajów decyzji Maksa z [`issue-tracker.md`](../../../docs/agents/issue-tracker.md), „Decisions for Maks”, i to samo sprawdzi reguła, recenzent albo narzędzie (#2008; `ZGODA KORZEŃ` zdjęta w [ADR 0036](../../../docs/adr/0036-chwast-to-regula.md), `ZGODA SZOPA` w #1622, opcja A #1888), oraz issue `decyzja-maksa` z decyzją spoza tych rodzajów;
 - test, który przestał sprawdzać to, co sprawdzał (pokrycie zgubione przy refaktorze, asercja na tekst zamiast na zachowanie);
 - próbka testu, która nie może paść na złej implementacji nazwanej przez test (w nazwie, id przypadku albo docstringu), bo w świecie próbki nie ma przypadku z obietnicy (plik „bez odczytu”, którego świat próbki nie ma; separator, który w tekście JSON staje się ucieczką), a dowodem jest ta zła implementacja, z którą test przechodzi; nocne mutacje jej nie widzą (#2031, #1853, #1869, #1909);
-- własność Hypothesis z listą reguły z kodu lub specyfikacji, a reguła myli się na wartości spoza niej (#2633, #2088);
+- własność Hypothesis, z którą przechodzi nazwana zła implementacja myląca się poza listą reguły z kodu lub specyfikacji, a dowodem jest ta implementacja (#2633, #2088);
 - zachowanie widoczne tylko na Windows albo na najstarszym Pythonie z `requires-python` (brak `tzdata`, krok zegara `time.monotonic()` pod dawnym minimum 3.11, import, który pada tylko pod najstarszym Pythonem);
 - stan, który jedna część przebiegu zakłada po innej (część podstawy skilla startująca od środka porządku);
 - przypisanie albo zakres liczony od złej linii lub złego commitu (np. `git blame` pierwszej linii wielowierszowej instrukcji).
@@ -41,10 +41,9 @@ W PR, który dodaje albo zmienia sprawdzenie (test struktury, checker, hook, skr
 To Ważne także wtedy, gdy produkt na tym SHA zachowuje się dobrze (ADR 0023).
 Sprawdzenie, które PR zmienia, to także inne sprawdzenie, którego wynik PR zmienia nowym testem, wpisem albo konfiguracją: gdy przez tę zmianę przepuszcza ono przypadek, który według swojej reguły powinno zgłosić, to też Ważne (#670: nowy test struktury zabija nocnego mutanta samą zmianą tekstu linii).
 
-Drobne to luka bez defektu, a jego `Rodzaj:` to `mutacja` (przeżyta mutacja w kodzie, który na HEAD działa dobrze; `WYKRYTA` na merge-base, a `NIEWYKRYTA` na HEAD, to Ważne), `proza` (nieaktualne zdanie), `koszt` (kosztowna, ale poprawna droga), `standard` (punkt `CODING_STANDARDS.md`) albo `sprzed` (niżej).
-Przeżyta mutacja w kodzie sprawdzenia też jest Drobna, gdy nie odtworzyłeś przypadku, który przepuszcza ono wbrew regule.
-Defekt na HEAD, którego merge-base nie ma, nie ma rodzaju: jest Ważny i przy rzadkim wejściu (#1100, #438).
-Czysty PR z nowym sprawdzeniem, w którym nie odtworzyłeś dziury, dostaje więc `PASS`.
+Drobne to luka bez defektu, a jego `Rodzaj:` to `mutacja` (przeżyta mutacja w kodzie, który na HEAD działa dobrze; `REGRES` to Ważne), `proza` (nieaktualne zdanie), `koszt` (kosztowna, ale poprawna droga), `standard` (punkt `CODING_STANDARDS.md`) albo `sprzed` (niżej).
+Przeżyta mutacja w kodzie sprawdzenia też jest Drobna, gdy nie odtworzyłeś przypadku, który przepuszcza ono wbrew regule, więc czysty PR z nowym sprawdzeniem dostaje `PASS`.
+Defekt na HEAD, którego merge-base nie ma, nie ma rodzaju: jest Ważny i przy rzadkim wejściu (#1100, #438), a w lekkiej rundzie bez zepsucia `main`, Wydania ani danych taty Drobny bez pola `Rodzaj:`.
 Drobnych podaj najwyżej 3, najważniejsze.
 Defekt, który zmiana PR wywołuje albo ujawnia, liczy się do werdyktu także wtedy, gdy siedzi w pliku, którego PR nie zmienia (np. nowa konfiguracja uruchamia niezmieniony kod w nowym stanie).
 Istniejące wcześniej to tylko defekt, który powtarzasz na merge-base bez tej zmiany, i do werdyktu się nie liczy.
