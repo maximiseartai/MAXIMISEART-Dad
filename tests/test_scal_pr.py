@@ -44,6 +44,7 @@ import naprawia
 import ponowny_przeglad
 import reguly_bazy
 import rejestr_korzeni
+import rodzaj_drobnego
 import repo
 import rozjazd_modelu
 import scal_pr
@@ -687,7 +688,7 @@ def test_po_merge_do_main_linia_ci_main_mowi_ze_rozstrzyga_pierwszy_nieanulowany
     ],
 )
 def test_najnowszy_werdykt_dla_head_rozstrzyga_zgode_na_merge(verdicts: list[tuple[str, ...]], reason: str | None) -> None:
-    assert werdykt_pr.consent_problem(_written(*verdicts), None, mechanism=None) == reason
+    assert werdykt_pr.consent_problem(_written(*verdicts), None, mechanism=None, kinds=False) == reason
 
 
 @pytest.mark.parametrize(
@@ -2122,30 +2123,32 @@ def test_werdykt_bez_pliku_konczy_sie_bledem_narzedzia_bez_komentarza(tmp_path: 
 ROOTS = frozenset({"R-BEZ-TESTU", "R-DRUGA-DROGA"})
 
 
-def _template_problems(text: str, declared: tuple[int, int] = (1, 1), *, mechanism: bool = True) -> list[str]:
-    return szablon_werdyktu.problems(werdykty_szablonu.html(text), declared, lambda: ROOTS, mechanism=mechanism)
+def _template_problems(text: str, declared: tuple[int, int] = (1, 1), *, mechanism: bool = True, kinds: bool = True) -> list[str]:
+    return szablon_werdyktu.problems(werdykty_szablonu.html(text), declared, lambda: ROOTS, mechanism=mechanism, kinds=kinds)
 
 
 @pytest.mark.parametrize(
-    ("text", "mechanism"),
+    ("text", "mechanism", "kinds"),
     [
-        *(pytest.param(text, True, id=name) for name, text in werdykty_szablonu.PRZECHODZA.items()),
-        *(pytest.param(text, False, id=f"przed-mechanizmem-{name}") for name, text in werdykty_szablonu.PRZED_MECHANIZMEM.items()),
+        *(pytest.param(text, True, True, id=name) for name, text in werdykty_szablonu.PRZECHODZA.items()),
+        *(pytest.param(text, False, False, id=f"przed-mechanizmem-{name}") for name, text in werdykty_szablonu.PRZED_MECHANIZMEM.items()),
+        *(pytest.param(text, True, False, id=f"przed-rodzajem-{name}") for name, text in werdykty_szablonu.PRZED_RODZAJEM.items()),
     ],
 )
-def test_tresc_werdyktu_w_szablonie_przechodzi_takze_z_cytatem_pola_w_bloku_kodu(text: str, mechanism: bool) -> None:
-    assert _template_problems(text, mechanism=mechanism) == []
+def test_tresc_werdyktu_w_szablonie_przechodzi_takze_z_cytatem_pola_w_bloku_kodu(text: str, mechanism: bool, kinds: bool) -> None:
+    assert _template_problems(text, mechanism=mechanism, kinds=kinds) == []
 
 
 @pytest.mark.parametrize(
-    ("text", "declared", "fragment", "mechanism"),
+    ("text", "declared", "fragment", "mechanism", "kinds"),
     [
-        *(pytest.param(*case, True, id=name) for name, case in werdykty_szablonu.ODMOWY.items()),
-        *(pytest.param(*case, False, id=f"przed-mechanizmem-{name}") for name, case in werdykty_szablonu.ODMOWY_PRZED_MECHANIZMEM.items()),
+        *(pytest.param(*case, True, True, id=name) for name, case in werdykty_szablonu.ODMOWY.items()),
+        *(pytest.param(*case, False, False, id=f"przed-mechanizmem-{name}") for name, case in werdykty_szablonu.ODMOWY_PRZED_MECHANIZMEM.items()),
+        *(pytest.param(*case, True, False, id=f"przed-rodzajem-{name}") for name, case in werdykty_szablonu.ODMOWY_PRZED_RODZAJEM.items()),
     ],
 )
-def test_tresc_werdyktu_poza_szablonem_daje_przyczyne_i_wzor(text: str, declared: tuple[int, int], fragment: str, mechanism: bool) -> None:
-    problems = _template_problems(text, declared, mechanism=mechanism)
+def test_tresc_werdyktu_poza_szablonem_daje_przyczyne_i_wzor(text: str, declared: tuple[int, int], fragment: str, mechanism: bool, kinds: bool) -> None:
+    problems = _template_problems(text, declared, mechanism=mechanism, kinds=kinds)
 
     assert any(fragment in problem for problem in problems[:-1]), problems
     assert problems[-1].startswith("wzór (.agents/skills/przeglad/SKILL.md): WERDYKT: FAIL <pełny SHA HEAD> / Znaleziska: "), problems[-1]
@@ -2189,7 +2192,7 @@ def test_werdykt_bez_pola_korzen_nie_czyta_listy_kodow() -> None:
     def unread() -> frozenset[str]:
         raise AssertionError("lista kodów czytana bez pola Korzeń")
 
-    assert szablon_werdyktu.problems(werdykty_szablonu.html(werdykty_szablonu.WERDYKTY["sprawdzone"]), (0, 0), unread, mechanism=True) == []
+    assert szablon_werdyktu.problems(werdykty_szablonu.html(werdykty_szablonu.WERDYKTY["sprawdzone"]), (0, 0), unread, mechanism=True, kinds=True) == []
 
 
 @pytest.mark.parametrize(
@@ -2307,7 +2310,7 @@ def test_komentarz_sprzed_wdrozenia_zmieniony_na_werdykt_nie_postarza_watku_a_re
     pull = _pull(comments=comments)
 
     assert werdykt_pr.rule_applies(pull, AFTER_FIRST) is True
-    assert (werdykt_pr.consent_problem(pull, AFTER_FIRST, mechanism=None) or "").startswith(f"werdykt: PASS dla {HEAD[:7]} nie przechodzi reguł --werdykt (")
+    assert (werdykt_pr.consent_problem(pull, AFTER_FIRST, mechanism=None, kinds=False) or "").startswith(f"werdykt: PASS dla {HEAD[:7]} nie przechodzi reguł --werdykt (")
 
 
 SPRAWDZONE_PASS = "WERDYKT: PASS {head}\nZnaleziska: 0 (Ważne 0, Drobne 0)\n" + werdykty_szablonu.WERDYKTY["sprawdzone"] + "\n"
@@ -2387,6 +2390,52 @@ def test_pole_mechanizm_obowiazuje_w_watku_z_pierwszym_werdyktem_po_wdrozeniu_ad
     assert (answered.returncode == 0) == (reason is None), answered.stdout + answered.stderr
     assert len(github.published()) == (reason is None)
     assert reason is None or reason in _last_line(answered), answered.stdout
+
+
+PASS_DROBNE_BEZ_RODZAJU = "WERDYKT: PASS {head}\nZnaleziska: 1 (Ważne 0, Drobne 1)\n" + werdykty_szablonu.WERDYKTY["drobne-bez-rodzaju"] + "\n"
+PASS_DROBNE_Z_RODZAJEM = "WERDYKT: PASS {head}\nZnaleziska: 1 (Ważne 0, Drobne 1)\n" + werdykty_szablonu.WERDYKTY["drobne"] + "\n"
+FULL_CHANGE = {"kod/inne.py": "INNE: int = 1\n"}
+TOOLS_ONLY_CHANGE = {"tools/narzedzie.py": "X: int = 2\n"}
+MINOR_KIND_REASON = "D1: po Gdzie linia „Rodzaj: <mutacja|proza|koszt|standard|sprzed>”, a jest koniec"
+
+
+@pytest.mark.parametrize(
+    ("deployed", "earlier", "changed", "verdict", "reason"),
+    [
+        pytest.param(None, None, FULL_CHANGE, PASS_DROBNE_BEZ_RODZAJU, None, id="niewdrozony"),
+        pytest.param("2026-10-01T00:00:00Z", None, FULL_CHANGE, PASS_DROBNE_BEZ_RODZAJU, MINOR_KIND_REASON, id="nowy-watek-pelnej-stawki-bez-rodzaju"),
+        pytest.param("2026-10-01T00:00:00Z", None, FULL_CHANGE, PASS_DROBNE_Z_RODZAJEM, None, id="nowy-watek-pelnej-stawki-z-rodzajem"),
+        pytest.param("2026-10-01T00:00:00Z", None, TOOLS_ONLY_CHANGE, PASS_DROBNE_BEZ_RODZAJU, None, id="lekka-runda-bez-rodzaju"),
+        pytest.param("2026-10-24T12:00:00Z", FAIL_OLD, FULL_CHANGE, PASS_DROBNE_BEZ_RODZAJU, None, id="watek-sprzed-wdrozenia-konczy-po-staremu"),
+    ],
+)
+def test_pole_rodzaj_drobnego_obowiazuje_w_pelnej_stawce_w_watku_z_pierwszym_werdyktem_po_wdrozeniu(
+    tmp_path: Path, deployed: str | None, earlier: str | None, changed: dict[str, str], verdict: str, reason: str | None
+) -> None:
+    """Pole Rodzaj Drobnego (``rodzaj_drobnego``): ``--werdykt`` odmawia publikacji Drobnego bez rodzaju, a zgoda na
+    merge odmawia takiego ``PASS`` opublikowanego z pominięciem ``--werdykt``."""
+
+    github = MergeGitHub(tmp_path, {"kod/__init__.py": SUM, **LIGHT_BASE}, held=(rodzaj_drobnego.MARKER,))
+    _deploy_template(github)
+    if deployed is not None:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("GIT_COMMITTER_DATE", deployed)
+            github.push_main({rodzaj_drobnego.MARKER: (TOOLS.parent / rodzaj_drobnego.MARKER).read_text(encoding="utf-8")})
+    head = github.open_pull(1, changed)
+    if earlier is not None:
+        github.comment(1, earlier)
+    path = tmp_path / "runda.md"
+    path.write_text(verdict.format(head=head), encoding="utf-8")
+
+    answered = github.run("1", "--werdykt", str(path))
+    if reason is not None:
+        github.comment(1, verdict.format(head=head))
+    checked = github.run("1", "--bez-merge")
+
+    assert (answered.returncode == 0) == (reason is None), answered.stdout + answered.stderr
+    assert reason is None or reason in _last_line(answered), answered.stdout
+    assert (checked.returncode == 0) == (reason is None), checked.stdout + checked.stderr
+    assert reason is None or reason in _last_line(checked), checked.stdout
 
 
 FIRST_ROUND = "1" * 40
@@ -3069,7 +3118,7 @@ def test_odmowa_bramki_korzenia_podaje_wzor_a_opis_poprawiony_bez_nowego_commita
     ids=["kod-z-listy", "nowy-kod-spoza-listy", "kod-spoza-listy", "bez-rundy"],
 )
 def test_punkt_rozstrzygniecia_kodu_w_sprawdzone_przechodzi_tylko_z_runda_i_kodem_jak_pole_korzen(verdict: str, fragment: str | None) -> None:
-    problems = szablon_werdyktu.problems(korzenie_pr.html(korzenie_pr.WERDYKTY[verdict]), (0, 0), lambda: ROOTS, mechanism=True)
+    problems = szablon_werdyktu.problems(korzenie_pr.html(korzenie_pr.WERDYKTY[verdict]), (0, 0), lambda: ROOTS, mechanism=True, kinds=True)
 
     assert (problems == []) == (fragment is None), problems
     assert fragment is None or any(fragment in problem for problem in problems), problems
