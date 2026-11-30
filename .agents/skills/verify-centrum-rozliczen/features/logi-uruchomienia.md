@@ -13,7 +13,8 @@ without addresses). Every Logi, an Urwane Uruchomienie's too, carry Dad's action
 Centrum log (`centrum_log`) since the previous Logi: every entry but the `pomiar` ones, at most the 2000 newest
 (`MAX_FOR_LOGS`), with `omitted` counting the older. A Przebieg rozliczeń adds how many Ilości tylko dla
 INEA it left empty (`inea_only_cleared`, ADR 0018), an Uporządkowanie INTERMAX its Wpisy urządzenia i
-czynności INTERMAX (`intermax_entries`, ADR 0019): INTERMAX row numbers and operator names, a Wycena w efenix the
+czynności INTERMAX (`intermax_entries`, ADR 0019): INTERMAX row numbers and operator names, and how many orders got
+Historia adresu, in how many rows from how many sheets of the Baza zleceń (`address_history`), a Wycena w efenix the
 trace of every order (`efenix_orders`, `efenix_stop`), and a Wpisanie raportów its Wpisy, problems and changed cells
 (`report_entering`, ADR 0028) without addresses or mail content. The Kopia wejścia (`input_copy`, #841) holds every
 file of Dad's the Uruchomienie read, with its fingerprint and the rows it read, without `ADRES` and the Orange number;
@@ -74,6 +75,11 @@ Its proof adds `api/logi-*.json`, `api/logi-komentarz.md` and `state/uruchomieni
 - Every Uruchomienie queues its Logi, so before `logi-w-skrzynce` the queue holds Logi of the whole run; in `all`, the
   restart with a key in `kontrola-ilosci` and the key of `zgloszenie` already sent part of them. The check covers both:
   every file is one comment and one file in the Archiwum, wherever it went.
+- No drive sends Logi from the Stanowisko Andrzeja, whose issue is titled `ANDRZEJ Logi Uruchomienia <period>` and
+  whose Archiwum is the Release `andrzej-logi-<period>`:
+  `tests/test_centrum_logi_w_skrzynce.py::test_odnosnik_z_komentarza_logow_stanowiska_andrzeja_pobiera_plik_z_jego_archiwum_i_odtwarza_go`
+  checks that the comment of Logi from his Centrum stands in the issue of that title, that its link names that
+  Release, and that `tools/odtworz_uruchomienie.py` downloads the file from it and replays it (`ODTWORZENIE ZGODNE`).
 - `tool.commit` is the commit Centrum ran when the Uruchomienie ended. In `all`, `aktualizacja` moves the tool before
   Dad's week, so only the drive's own Uruchomienia are compared with `served_version`, and never with the clone's
   `HEAD`.

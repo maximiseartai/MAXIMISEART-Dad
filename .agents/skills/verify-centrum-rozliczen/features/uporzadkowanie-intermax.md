@@ -41,6 +41,12 @@ Its proof adds `api/intermax-*.json` and `state/` (the Logi, `opened.jsonl`).
 
 - The setup card of Przygotowanie also has a Rejestr zleceń row; the INTERMAX card names its row `INTERMAX`. Neither
   chooses the file: only Foldery of Ustawienia does.
+- The drive does not reach the Zatrzymanie dla taty for a OneDrive conflict copy beside INTERMAX
+  (`KOPIA_KONFLIKTU_INTERMAX`):
+  `tests/test_centrum_uporzadkowanie_intermax.py::test_kopia_konfliktu_onedrive_obok_intermax_zatrzymuje_dla_taty_z_jej_nazwa_a_diagnoza_ja_wskazuje`
+  checks that with such a copy, also while INTERMAX is open in Excel, the Uruchomienie stops „dla taty” in Sprawdzanie
+  with the copy's name and the files unchanged, that the Diagnoza of the repeated stop fails its check `INTERMAX` with
+  the same sentence, and that once the copy is gone the next Uruchomienie orders INTERMAX with one Kopia INTERMAX.
 - Every Uruchomienie of Uporządkowanie INTERMAX writes INTERMAX only on success, so the second and later ones of this
   feature stop before writing: the Kopia INTERMAX of the first is the only one, and two orderings in one second cannot
   collide on its name.

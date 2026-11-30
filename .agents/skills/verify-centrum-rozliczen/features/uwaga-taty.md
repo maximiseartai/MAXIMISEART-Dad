@@ -72,6 +72,11 @@ Its proof adds `api/uwaga-*.json`.
 
 - The figure lags the typed text by one draft request: wait until it equals the server's draft (`until`), never read it right after `fill`.
 - The figure is the draft's `shown_body`, the body with the link to the Logi shown as its text; compare it with that field, and check the link itself in the draft's `body` and in the skrzynka issue.
+- On the Stanowisko Andrzeja the issue's title gets the prefix `ANDRZEJ `, which the figure does not show; the drive
+  sends only from Dad's Stanowisko.
+  `tests/test_centrum_zgloszenie.py::test_uwaga_ze_stanowiska_andrzeja_ma_w_skrzynce_prefiks_a_w_jego_powiadomieniach_tytul_bez_prefiksu`
+  checks that the same Uwaga is titled `Nie działa przycisk` from Dad's Centrum and `ANDRZEJ Nie działa przycisk` from
+  Andrzej's in the skrzynka, and that the Powiadomienia of both show it without the prefix.
 - The `status` holds only the answer sentence; the `Zamknij` button is outside it.
 - The rejected Uwaga goes out at the restart of Logi dotarły, before the Uwaga of Logi nie powstały, so `powiadomienia` still finds `NO_LOGS` as the newest Uwaga.
 - The Kontrola ilości and the Zgłoszenia of earlier features take skrzynka numbers too; find Uwagi by the label `uwaga-taty`, never by number.

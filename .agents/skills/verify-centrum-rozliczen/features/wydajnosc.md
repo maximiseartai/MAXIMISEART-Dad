@@ -4,7 +4,9 @@ Measures how fast Centrum rozliczeń feels on Dad's laptop and compares it with
 the baseline in `wydajnosc-baseline.json`: cold start of three pages of the menu (Okresy, Uruchomienia, Metryki), reopening
 the tab, two laps through the sidebar with the time a skeleton was visible, the
 interactions Dad uses (theme in the section Wygląd of Ustawienia, Metryki filters, the Wykres/Tabela and
-Uruchomienie/Historia tabs, collapsing the sidebar, returning to the tab), the
+Uruchomienie/Historia tabs, collapsing the sidebar, returning to the tab), the live summary of Uzupełnienie pliku
+zbiorczego (`uzupelnienie/pytanie-o-zapis`: one check of the saved version; `uzupelnienie/zmiana-pliku`: from the check
+that saw Dad's save to the new counter `Wiersze bez reguły` on screen), the
 API requests of each scenario, the bundle size, and CPU traces of the cold start
 of Okresy and Metryki. It is the hill-climbing loop for frontend changes: every
 change that makes Centrum faster or slower updates the baseline in its own PR.
