@@ -27,8 +27,13 @@ Its proof adds `api/uklad-taty-ustawienia.json`, `api/uklad-taty-tablica.json` a
 
 ## Gotchas
 
-- A period in two month folders is shown once, from the first, and opening it or starting an Uruchomienie of it is
-  refused with 409 until Dad leaves it in one month; the drive does not drive it.
+- A period in two month folders is shown once, from the first, and opening it, or starting a Przebieg rozliczeń or a
+  Wycena w efenix of it (the processes that take its Plik zbiorczy), is refused with 409 until Dad leaves it in one
+  month; a Przygotowanie pliku zbiorczego of it starts and stops with `POWTORZONY_FOLDER_OKRESU`. The drive does not
+  drive it.
   `tests/test_centrum_rozliczen.py::test_w_ukladzie_folderow_taty_tydzien_w_dwoch_miesiacach_nie_jest_otwierany` checks
   that the board shows such a period once and that opening its Plik zbiorczy answers 409 naming both month folders and
-  opens nothing; no test checks the refused start of an Uruchomienie.
+  opens nothing;
+  `tests/test_collective_preparation_stops.py::test_in_dad_layout_folder_okresu_in_two_months_stops_with_both_months`
+  checks that the Przygotowanie stops with that code, names both month folders and writes into neither Folder okresu;
+  no test checks the refused start of an Uruchomienie.

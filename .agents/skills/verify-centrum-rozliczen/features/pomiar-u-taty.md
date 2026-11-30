@@ -40,5 +40,9 @@ Its proof adds `api/pomiar-*.{json,txt}` and `state/centrum-rozliczen.log`.
 - The measurement counts only requests finished before the content was ready; a refresh in the background that ends
   later is not in `zapytania`. A page already visited in the same tab shows its last data at once, so its menu-click
   entry usually has no `zapytania`; only a new document (`about:blank` first, or a reload) forgets them.
+- Centrum writes at most 200 `pomiar` entries per start (`MAX_VIEW_TIMINGS`) and drops the later measurements; the
+  longest session of `all` wrote 119 (30.11.2026).
+  `tests/test_centrum_pomiar_u_taty.py::test_po_limicie_pomiarow_widokow_dziennik_dalej_zapisuje_prace_serwera` checks
+  that of 201 measurements the log holds 200 `pomiar` entries and still writes the `stop` entry after them.
 - This feature proves the measurement, not the speed: its times come from a busy verification run and are not
   compared with anything.

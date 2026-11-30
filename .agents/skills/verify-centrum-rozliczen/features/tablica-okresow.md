@@ -47,6 +47,10 @@ Its proof adds `api/tablica-*.json`, `api/odmowa-obcy-*.json` and `state/opened.
 
 ## Gotchas
 
+- A folder okresów that is gone is not driven: Okresy then shows `Nie ma folderu okresów <name>` with „Mógł zostać
+  przeniesiony albo przemianowany.” instead of the board.
+  `tests/test_centrum_rozliczen.py::test_tablica_okresow_z_nieistniejacym_folderem_okresow_mowi_o_tym_wprost` checks
+  that `/api/periods` then answers `{"state": "missing", "name": "INEA"}`; no test checks the screen.
 - A tooltip needs a 400 ms hover before it appears; later tooltips open instantly. Wait for the tooltip text, not a
   fixed delay.
 - Centrum ignores a repeated open of the same file or folder until 1.5 s after the server's answer, so a step that

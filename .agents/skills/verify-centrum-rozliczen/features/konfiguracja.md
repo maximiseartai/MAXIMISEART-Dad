@@ -3,7 +3,7 @@
 Before a run, Dad sees in the window Ustawienia whether the tool is ready: in the
 section Wzorce whether the three Wzorce are in place and pass the engine's
 Sprawdzanie, in Wykonawcy which Wykonawcy the Lista Wykonawców lists, and
-in Narzędzie which version of the tool runs. Wzorce and Narzędzie read one configuration
+in Narzędzie which version of the tool runs. Wzorce, Narzędzie and Zgłoszenia read one configuration
 (`GET /api/configuration`) per opening of the window, Wykonawcy the Ustawienia (`GET /api/settings`,
 `workers`); the view Konfiguracja is gone (ADR 0032). A
 problem is a three-part message (what, where, what to do): a missing Wzorzec

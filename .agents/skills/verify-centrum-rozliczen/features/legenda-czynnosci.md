@@ -5,11 +5,13 @@ zbiorczego uses (ADR 0038). Each Kod czynności is one sentence built by the ser
 spellings (`#` for the number in a spelling) and what it gives, e.g. „spawpg: 1 w Spawanie w mufie AB, 70 w Uwagi -
 kwota AS, AS na czerwono.”. A column of Ilości usług shows its price-list name from row 17 of the Wzorzec pliku
 zbiorczego next to its letter, the amount stands in AS named „Uwagi - kwota”, and a filled column is its letter alone.
+The sentence of a code that does not count in a usterka ends with „; w usterce się nie liczy” (ADR 0044).
 Without Dad's file `legenda-czynnosci.yaml` in `config` the section shows the legend of the Release. A file changed
 outside Centrum is a row of Historia from outside Centrum; a bad file is a bad setting in one sentence over the last
 good legend, which Centrum counts. The pencil at a code opens the form of the code in place of its row, „Dodaj kod” an empty one at the end of the list:
 spellings (`#` for the number), the column of Ilości usług (one column or ranges of the number) with its value chosen
-only from the columns the legend writes, by price-list name, the amount in AS and the colours. „Usuń kod” turns the
+only from the columns the legend writes, by price-list name, the amount in AS, the colours and the checkbox „Nie liczy
+się w usterce”. „Usuń kod” turns the
 form into the question „Usunąć kod?” with „Nie usuwaj” and „Usuń”. „Zapisz” and „Usuń” are changes of Historia with
 „Cofnij”, and a refusal is one sentence at its field, or above the form when it names no field. Every change of the form, the removal too, shows the preview of the
 change it saves on the last Pliki zbiorcze after Przebieg rozliczeń, counted by the server with the row check of the

@@ -38,5 +38,18 @@ Its proof adds `api/andrzej-zakres.json`, `api/andrzej-uruchomienie.json`, `api/
 - In every part of `all` a feature with an Uruchomienie drives before this one, and Uruchomienia open on the last
   Uruchomienie of the computer instead of the card `Uporządkuj INTERMAX`, so this feature driven alone does not show
   that it passes in CI.
+- The drive sends nothing from Andrzej's Centrum, so it does not reach the skrzynka Zgłoszeń, where his cases carry
+  the prefix `ANDRZEJ ` no page shows:
+  `tests/test_centrum_zgloszenie.py::test_uwaga_ze_stanowiska_andrzeja_ma_w_skrzynce_prefiks_a_w_jego_powiadomieniach_tytul_bez_prefiksu`
+  checks that the same Uwaga is titled `Nie działa przycisk` from Dad's Centrum and `ANDRZEJ Nie działa przycisk` from
+  Andrzej's in the skrzynka, and that the Powiadomienia of both show it without the prefix;
+  `tests/test_klucz_zgloszen.py::test_szukanie_po_linii_daje_tylko_issue_z_prefiksem_stanowiska_na_poczatku_tytulu`
+  checks that the search for an issue by its line finds an issue whose title starts with the word `ANDRZEJ` and a
+  space only from Andrzej's Stanowisko, and every other issue only from Dad's.
+- A `config/stanowisko.txt` whose content is neither `tata` nor `andrzej` is not driven:
+  `tests/test_centrum_launcher.py::test_nieznane_stanowisko_w_config_daje_komunikat_startu_zamiast_stanowiska_taty`
+  checks that such a file (capital letters, two names, empty, not text) ends the start with exit `1`, the three-part
+  message „Centrum rozliczeń nie wystartowało, bo nie rozpoznaje Stanowiska tego komputera.”, no opened tab and
+  `kod=NIEZNANE_STANOWISKO` in the Centrum log.
 - The installation step itself (`--stanowisko andrzej`, only the desktop shortcut) runs only on Windows:
   `tests/test_centrum_launcher.py::test_krok_instalacji_ze_stanowiskiem_andrzeja_zapisuje_je_i_daje_skrot_tylko_na_pulpicie_do_centrum_andrzeja`.

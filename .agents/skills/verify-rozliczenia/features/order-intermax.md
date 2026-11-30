@@ -32,6 +32,10 @@ Run `py -3 .agents\skills\verify-rozliczenia\scripts\run_verification.py --varia
 
 - The variant reaches no stop, no write under Excel or OneDrive and no look of the ordered rows:
   `tests/test_uporzadkowanie_intermax.py` proves the stops and the look, `verify-zapis-intermax` the write.
+- The variant passes no `--baza`, so it reaches no Historia adresu from a Baza zleceń:
+  `tests/test_uruchom_proces.py::test_uporzadkowanie_intermax_z_baza_zlecen_z_parametru_kopiuje_historie_adresu_a_bez_niego_nie`
+  checks that the machine script with `--baza` copies the Baza's row of an order's address into the ordered day once
+  and without the parameter never, both times with exit `0`, `OK` and no warning.
 - Run by hand, the machine script without `--copies` writes the Kopia INTERMAX to the tool's own folder of Kopie, so
   pass one outside Dad's computer.
 - On a pull request the E2E step runs `--variant all` only when the change touches `src/` or a file that makes the

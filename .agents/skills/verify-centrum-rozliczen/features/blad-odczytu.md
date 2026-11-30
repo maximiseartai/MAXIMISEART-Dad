@@ -8,7 +8,8 @@ and a second failure keeps the alert and gives the button back. One shared
 component draws it (`frontend/src/components/load-failure.tsx`), so a page
 without it is a dead end this feature catches. A page with several reads
 (Okresy: Ustawienia Centrum, the board, the key numbers) shows one alert, and its
-button reads every failed one again. The card `Uporządkuj INTERMAX`
+button reads every failed one again. The whole Centrum when the read of its Zakres fails (`/api/scope`,
+`Centrum rozliczeń`), the card `Uporządkuj INTERMAX`
 (`/api/intermax`, `Nie udało się odczytać Uporządkowania INTERMAX`, and its `dni INTERMAX`), the section `Kopie INTERMAX` of Ustawienia
 (`/api/intermax/copies`), the sections `Reguły ilości` (`/api/settings/quantity-rules`, `Reguł ilości`, and its list `/api/settings/quantity-rules/differences`, `różnic z Kontroli ilości`),
 `Legenda czynności` (`/api/settings/activity-legend`, `Legendy czynności`) and `Historia` (`/api/settings/history`, `Historii Ustawień`) of Ustawienia,
