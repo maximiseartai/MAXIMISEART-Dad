@@ -653,17 +653,52 @@ DROGI_TRESCI_Z_WYDANIA: Final = {
         _GLOWA_WIDOKU.format(importy="from rozliczenia.quantity_engine import QuantityRules")
         + "def reguly(settings: CentrumSettings) -> QuantityRules:\n    shown = settings.quantity_rules().shown\n"
         "    return QuantityRules(shown.rules, shown.devices)\n",
-        'Argument 2 to "QuantityRules" has incompatible type "tuple[Component, ...]"; expected "DeviceList"',
+        'Argument 2 to "QuantityRules" has incompatible type "ShownDevices"; expected "DeviceList"',
+    ),
+    "części widoku do pokazania: reguły policzone przez fabrykę właściciela z Listą Urządzeń do pokazania (#2635 r1 W1)": (
+        _GLOWA_WIDOKU.format(
+            importy="from rozliczenia.centrum.settings.quantity_rules import quantity_rules\n"
+            "from rozliczenia.quantity_engine import QuantityRules"
+        )
+        + "def reguly(settings: CentrumSettings) -> QuantityRules:\n    shown = settings.quantity_rules().shown\n"
+        "    return quantity_rules(shown.rules, shown.devices)\n",
+        'Argument 2 to "quantity_rules" has incompatible type "ShownDevices"',
+    ),
+    "części widoku do pokazania: problem zajętego zapisu liczony z Listą Urządzeń do pokazania": (
+        _GLOWA_WIDOKU.format(
+            importy="from rozliczenia.centrum.settings.files import FieldProblem\n"
+            "from rozliczenia.centrum.settings.quantity_rules import taken_problem"
+        )
+        + "def zajety(settings: CentrumSettings) -> FieldProblem | None:\n    shown = settings.quantity_rules().shown\n"
+        "    return taken_problem(shown.rules, shown.devices)\n",
+        'Argument 2 to "taken_problem" has incompatible type "ShownDevices"',
     ),
     "Lista Urządzeń do pokazania jako lista, którą się liczy": (
         _GLOWA_WIDOKU.format(importy="from rozliczenia.quantity_engine import DeviceList")
         + "def urzadzenia(settings: CentrumSettings) -> DeviceList:\n    return settings.quantity_rules().shown.devices\n",
-        'Incompatible return value type (got "tuple[Component, ...]", expected "DeviceList")',
+        'Incompatible return value type (got "ShownDevices", expected "DeviceList")',
+    ),
+    "Lista Urządzeń do pokazania złożona na nowo w listę, którą się liczy": (
+        _GLOWA_WIDOKU.format(importy="from rozliczenia.quantity_engine import DeviceList")
+        + "def urzadzenia(settings: CentrumSettings) -> DeviceList:\n    return DeviceList(settings.quantity_rules().shown.devices)\n",
+        'Argument 1 to "DeviceList" has incompatible type "ShownDevices"',
+    ),
+    "składniki Listy Urządzeń do pokazania spod jej typu": (
+        _GLOWA_WIDOKU.format(importy="from rozliczenia.quantity_engine import Component")
+        + "def skladniki(settings: CentrumSettings) -> tuple[Component, ...]:\n"
+        "    return settings.quantity_rules().shown.devices._components\n",
+        "SLF001",
     ),
     "składnik szukany na Liście Urządzeń do pokazania: 404 zamiast odmowy o pliku bez odczytu (#2044)": (
         _GLOWA_WIDOKU.format(importy="")
         + "def znany(settings: CentrumSettings, component: str) -> bool:\n    return component in settings.quantity_rules().shown.devices.ids()\n",
-        '"tuple[Component, ...]" has no attribute "ids"',
+        '"ShownDevices" has no attribute "ids"',
+    ),
+    "składnik szukany wśród id Listy Urządzeń do pokazania (#2044, #2635 r1 D1)": (
+        _GLOWA_WIDOKU.format(importy="")
+        + "def znany(settings: CentrumSettings, component: str) -> bool:\n"
+        "    return component in {c.id for c in settings.quantity_rules().shown.devices}\n",
+        '"ShownDevices" has no attribute "__iter__" (not iterable)',
     ),
     "pole widoku do pokazania jako legenda, którą się liczy": (
         _GLOWA_WIDOKU.format(importy="from rozliczenia.activity_legend import ActivityLegend")
@@ -723,9 +758,10 @@ ZNANE_LUKI_TRESCI_Z_WYDANIA = {
         + "def reguly(settings: CentrumSettings) -> QuantityRules:\n    view = settings.quantity_rules()\n"
         "    return QuantityRules(view.shown.rules, view.rules.devices)\n"
     ),
-    "składniki Listy Urządzeń do pokazania złożone na nowo w listę, którą się liczy": (
-        _GLOWA_WIDOKU.format(importy="from rozliczenia.quantity_engine import DeviceList")
-        + "def urzadzenia(settings: CentrumSettings) -> DeviceList:\n    return DeviceList(settings.quantity_rules().shown.devices)\n"
+    "składnik szukany wśród id form okna Listy Urządzeń do pokazania: typ nie odróżni id formy od id Listy, którą się liczy": (
+        _GLOWA_WIDOKU.format(importy="")
+        + "def znany(settings: CentrumSettings, component: str) -> bool:\n"
+        "    return component in {form.id for form in settings.quantity_rules().shown.devices.forms()}\n"
     ),
     "unia na jawne żądanie (_or_unreadable) u wołającego, który powinien odmówić: pusta Lista Wykonawców w jej gałęzi": (
         _glowa("SettingsSnapshot", _LISTA) + "def lista(snapshot: SettingsSnapshot) -> WorkerList:\n"
@@ -764,7 +800,9 @@ def test_tresc_z_wydania_poza_wlascicielem_nie_przechodzi_a_znane_luki_przechodz
     | literał albo konstruktor w gałęzi unii na jawne żądanie: ``snapshot.reminders_or_unreadable``, ``settings.folders_or_unreadable()`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
     | odmowa właściciela złapana i zastąpiona: ``except Refusal: return FolderSettings()`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
     | pole widoku do pokazania w odczycie, który liczy: ``device_suggestions(settings.quantity_rules().shown, …)`` (#2078 r1 W1; ``.rules`` to unia z ``Unreadable``) | łapie (mypy: ``ShownQuantityRules``) | ``DROGI_TRESCI_Z_WYDANIA`` |
-    | części widoku do pokazania jako liczone: ``QuantityRules(shown.rules, shown.devices)`` (obejście #2083), ``shown.devices`` jako ``DeviceList``, ``shown.devices.ids()`` (#2044) | łapie (mypy: ``shown.devices`` to krotka składników, nie ``DeviceList``) | ``DROGI_TRESCI_Z_WYDANIA`` |
+    | Lista Urządzeń do pokazania jako liczona: ``QuantityRules(shown.rules, shown.devices)`` (obejście #2083), ``quantity_rules(shown.rules, shown.devices)``, ``taken_problem(shown.rules, shown.devices)``, ``shown.devices`` jako ``DeviceList``, ``DeviceList(shown.devices)``, ``shown.devices.ids()`` (#2044), ``{c.id for c in shown.devices}`` | łapie (mypy: ``ShownDevices`` daje oknu tylko formy składników i zdania reguł) | ``DROGI_TRESCI_Z_WYDANIA`` |
+    | składniki spod typu Listy do pokazania: ``shown.devices._components`` | łapie (ruff ``SLF001``) | ``DROGI_TRESCI_Z_WYDANIA`` |
+    | składnik szukany wśród id form okna: ``{form.id for form in shown.devices.forms()}`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
     | legenda do pokazania jako legenda, którą się liczy: ``settings.activity_legend().shown`` | łapie (mypy: ``ShownActivityLegend``) | ``DROGI_TRESCI_Z_WYDANIA`` |
     | Lista Wykonawców jako zła lista bez ostatniej dobrej albo pusta: ``usable(read_snapshot(config).workers)``, ``… or WorkerList(())`` (Decyzja 4A) | łapie (mypy ``arg-type``: ``WorkerListRead``) | ``DROGI_TRESCI_Z_WYDANIA`` |
     | gałąź z typem odczytu pliku przy odczycie Listy Wykonawców: ``isinstance(workers, Unreadable)``, ``isinstance(workers, Good)`` | łapie (mypy ``unreachable``: ``WorkerListRead`` jest final) | ``DROGI_TRESCI_Z_WYDANIA`` |
@@ -772,7 +810,7 @@ def test_tresc_z_wydania_poza_wlascicielem_nie_przechodzi_a_znane_luki_przechodz
     | odczyt pliku spod typu: ``snapshot.workers._read`` | łapie (ruff ``SLF001``) | ``DROGI_TRESCI_Z_WYDANIA`` |
     | Lista Wykonawców do pokazania jako liczona: ``settings.view().workers.shown()`` | łapie (mypy: ``ShownWorkers``) | ``DROGI_TRESCI_Z_WYDANIA`` |
     | pusta lista w gałęzi unii na jawne żądanie: ``snapshot.workers.counted_or_unreadable()`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
-    | części widoku złożone na nowo: ``DeviceList(shown.devices)``, ``QuantityRules(shown.rules, view.rules.devices)``, ``WorkerList(shown.workers, shown.unresolved)`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
+    | części widoku złożone na nowo: ``QuantityRules(shown.rules, view.rules.devices)``, ``WorkerList(shown.workers, shown.unresolved)`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
     | wartość domyślna opisu pliku: ``SETTLEMENT_MAIL.default`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
     | refleksja po nazwie: ``getattr(settlement_mailing, "DEFAULT_SETTLEMENT_MAIL")`` | przepuszcza | ``ZNANE_LUKI_TRESCI_Z_WYDANIA`` |
     | ``# noqa: TID251`` na linii importu | łapie | ``tests/test_zapadki.py::test_zadna_linia_repo_nie_tlumi_zakazu_ruff`` |

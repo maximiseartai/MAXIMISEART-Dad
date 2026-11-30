@@ -34,7 +34,7 @@ from rozliczenia.centrum.settings.quantity_rules import (
     UnlistedComponent,
 )
 from rozliczenia.collective_layout import QUANTITY_LETTERS
-from rozliczenia.quantity_engine import BUILT_IN_COLUMNS, Component, QuantityRule, QuantityRules, RulesProblem
+from rozliczenia.quantity_engine import BUILT_IN_COLUMNS, QuantityRule, QuantityRules, RulesProblem
 from rozliczenia.quantity_rules_file import parse_component, parse_rule
 from rozliczenia.template_file import TemplateFile
 from rozliczenia.workbook_files import WorkbookError
@@ -81,7 +81,7 @@ def history_sentences(settings: CentrumSettings, price_list: PriceList) -> Calla
                 component = parse_component(entry)
                 return None if isinstance(component, RulesProblem) else component_sentence(component)
             rule = parse_rule(entry)
-            return None if isinstance(rule, RulesProblem) else rule_sentence(rule, devices, names)
+            return None if isinstance(rule, RulesProblem) else devices.sentence(rule, names)
 
         return sentence
 
@@ -95,8 +95,8 @@ def quantity_rules_router(settings: CentrumSettings, price_list: PriceList, rece
         view = settings.quantity_rules()
         names = price_list.names()
         return contract.QuantityRulesSettings(
-            rules=[_rule(rule, view.shown.devices, names) for rule in view.shown.rules],
-            devices=[device_forms.device_component(component) for component in view.shown.devices],
+            rules=[_rule(rule, view.shown.devices.sentence(rule, names)) for rule in view.shown.rules],
+            devices=view.shown.devices.forms(),
             columns=[
                 contract.RuleColumn(letter=letter, name=names.get(letter) or None, writable=letter not in BUILT_IN_COLUMNS)
                 for letter in QUANTITY_LETTERS
@@ -227,10 +227,8 @@ def _at_form_field(edit: contract.RuleEdit, problem: FieldProblem) -> FieldProbl
     return problem
 
 
-def _rule(rule: QuantityRule, devices: tuple[Component, ...], names: Mapping[str, str]) -> contract.QuantityRuleSentence:
-    return contract.QuantityRuleSentence(
-        id=rule.id, scope=SCOPES[rule.scope], sentence=rule_sentence(rule, devices, names), rule=form_of(rule)
-    )
+def _rule(rule: QuantityRule, sentence: list[SentencePart]) -> contract.QuantityRuleSentence:
+    return contract.QuantityRuleSentence(id=rule.id, scope=SCOPES[rule.scope], sentence=sentence, rule=form_of(rule))
 
 
 def _problem(problem: FieldProblem | None) -> SettingProblem | None:
