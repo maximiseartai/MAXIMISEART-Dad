@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import time
 from types import MappingProxyType
 from typing import Final, assert_never
@@ -13,7 +13,6 @@ from rozliczenia.quantity_engine import (
     ContainsComponent,
     ContractFirstWord,
     DeviceGroup,
-    DeviceList,
     DevicesText,
     Fill,
     HasGroup,
@@ -31,10 +30,14 @@ _GROUPS: Final[Mapping[DeviceGroup, str]] = {DeviceGroup.ROUTER: "router", Devic
 _NONE: Final[Mapping[str, str]] = MappingProxyType({})
 
 
+def first_spellings(components: Iterable[Component]) -> Mapping[str, str]:
+    return MappingProxyType({component.id: component.spellings[0] for component in components})
+
+
 def rule_sentence(
-    rule: QuantityRule, devices: DeviceList, names: Mapping[str, str], *, unlisted: Mapping[str, str] = _NONE
+    rule: QuantityRule, spellings: Mapping[str, str], names: Mapping[str, str], *, unlisted: Mapping[str, str] = _NONE
 ) -> list[SentencePart]:
-    components = {**unlisted, **{component.id: component.spellings[0] for component in devices.components}}
+    components = {**unlisted, **spellings}
     held = [_condition(condition, components) for condition in rule.conditions if not condition.negated]
     excepted = [_condition(condition, components) for condition in rule.conditions if condition.negated]
     action = _action(rule.action, components, names)

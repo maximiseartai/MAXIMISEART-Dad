@@ -13,10 +13,11 @@ import uuid
 from rozliczenia.centrum import device_forms, legend_forms, refusal, rule_forms
 from rozliczenia.centrum.atomic_file import RETRY_PAUSES_S, replace_atomically
 from rozliczenia.centrum.contract.activity_legend import ActivityCodeEdit
-from rozliczenia.centrum.contract.quantity_rules import RuleEdit
+from rozliczenia.centrum.contract.quantity_rules import DeviceComponent, RuleEdit, SentencePart
 from rozliczenia.centrum.device_forms import DeviceEdit
 from rozliczenia.centrum.log import CentrumLog
 from rozliczenia.centrum.platform import Autostart
+from rozliczenia.centrum.rule_sentences import first_spellings, rule_sentence
 from rozliczenia.centrum.scope import ALWAYS, CentrumFunction, Part, Scope
 from rozliczenia.centrum.settings.activity_legend import LEGEND, Codes, activity_legend, code_ids, legend_refusal
 from rozliczenia.centrum.settings.autostart import AUTOSTART, AutostartPlace, Unsupported
@@ -177,10 +178,29 @@ def _readable(value: T | Unreadable) -> T:
 
 
 @final
+class ShownDevices:
+    """Lista Urządzeń do pokazania: formy składników dla okna Ustawień i pierwszy zapis każdego składnika dla zdań
+    reguł, bez składników, więc żadna droga do niej (wzorzec klasy, ``dataclasses``, ``vars``, atrybut) nie daje
+    Listy, którą Centrum liczy."""
+
+    __slots__ = ("_forms", "_spellings")
+
+    def __init__(self, components: tuple[Component, ...]) -> None:
+        self._forms = tuple(device_forms.device_component(component) for component in components)
+        self._spellings = first_spellings(components)
+
+    def forms(self) -> list[DeviceComponent]:
+        return list(self._forms)
+
+    def sentence(self, rule: QuantityRule, names: Mapping[str, str]) -> list[SentencePart]:
+        return rule_sentence(rule, self._spellings, names)
+
+
+@final
 @dataclass(frozen=True)
 class ShownQuantityRules:
     rules: tuple[QuantityRule, ...]
-    devices: DeviceList
+    devices: ShownDevices
 
 
 @final
@@ -624,7 +644,7 @@ class CentrumSettings:
         shown = quantity_rules(usable_rules, usable_devices)
         return QuantityRulesView(
             shown if unreadable is None else unreadable,
-            ShownQuantityRules(shown.rules, shown.devices),
+            ShownQuantityRules(shown.rules, ShownDevices(shown.devices.components)),
             _problem(rules, RULES, messages.unreadable) or (waiting if isinstance(waiting, FieldProblem) else None),
             _problem(devices, DEVICES, messages.unreadable) or taken_problem(usable_rules, usable_devices),
             source_rules,
