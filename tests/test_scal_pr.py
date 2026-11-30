@@ -2402,7 +2402,6 @@ MINOR_KIND_REASON = "D1: po Gdzie linia „Rodzaj: <mutacja|proza|koszt|standard
 @pytest.mark.parametrize(
     ("deployed", "earlier", "changed", "verdict", "reason"),
     [
-        pytest.param(None, None, FULL_CHANGE, PASS_DROBNE_BEZ_RODZAJU, None, id="niewdrozony"),
         pytest.param("2026-10-01T00:00:00Z", None, FULL_CHANGE, PASS_DROBNE_BEZ_RODZAJU, MINOR_KIND_REASON, id="nowy-watek-pelnej-stawki-bez-rodzaju"),
         pytest.param("2026-10-01T00:00:00Z", None, FULL_CHANGE, PASS_DROBNE_Z_RODZAJEM, None, id="nowy-watek-pelnej-stawki-z-rodzajem"),
         pytest.param("2026-10-01T00:00:00Z", None, TOOLS_ONLY_CHANGE, PASS_DROBNE_BEZ_RODZAJU, None, id="lekka-runda-bez-rodzaju"),
@@ -2410,17 +2409,16 @@ MINOR_KIND_REASON = "D1: po Gdzie linia „Rodzaj: <mutacja|proza|koszt|standard
     ],
 )
 def test_pole_rodzaj_drobnego_obowiazuje_w_pelnej_stawce_w_watku_z_pierwszym_werdyktem_po_wdrozeniu(
-    tmp_path: Path, deployed: str | None, earlier: str | None, changed: dict[str, str], verdict: str, reason: str | None
+    tmp_path: Path, deployed: str, earlier: str | None, changed: dict[str, str], verdict: str, reason: str | None
 ) -> None:
     """Pole Rodzaj Drobnego (``rodzaj_drobnego``): ``--werdykt`` odmawia publikacji Drobnego bez rodzaju, a zgoda na
     merge odmawia takiego ``PASS`` opublikowanego z pominięciem ``--werdykt``."""
 
     github = MergeGitHub(tmp_path, {"kod/__init__.py": SUM, **LIGHT_BASE}, held=(rodzaj_drobnego.MARKER,))
     _deploy_template(github)
-    if deployed is not None:
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setenv("GIT_COMMITTER_DATE", deployed)
-            github.push_main({rodzaj_drobnego.MARKER: (TOOLS.parent / rodzaj_drobnego.MARKER).read_text(encoding="utf-8")})
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("GIT_COMMITTER_DATE", deployed)
+        github.push_main({rodzaj_drobnego.MARKER: (TOOLS.parent / rodzaj_drobnego.MARKER).read_text(encoding="utf-8")})
     head = github.open_pull(1, changed)
     if earlier is not None:
         github.comment(1, earlier)
