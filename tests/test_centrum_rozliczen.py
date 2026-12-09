@@ -9335,6 +9335,41 @@ def test_wysylka_czyta_wyslane_od_nowa_gdy_ostatni_odczyt_zaczal_sie_piec_minut_
     assert ("przyczyna=wyslane-bez-odczytu typ=TimeoutError" in app.log()) is not sent_now
 
 
+@dataclass
+class SmtpBezOdpowiedziPoPrzyjeciu(FakeMailbox):
+    failure: InboxUnreachable | MailRefused = InboxUnreachable("TimeoutError")
+    answered: bool = False
+
+    def send_attachment(self, mail: AttachmentMail, at: datetime) -> MailSent | PasswordRejected | InboxUnreachable | MailRefused:
+        outcome = super().send_attachment(mail, at)
+        if self.answered:
+            return outcome
+        self.answered = True
+        return self.failure
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(InboxUnreachable("TimeoutError"), id="cisza-po-tresci-maila"),
+        pytest.param(MailRefused("SMTPDataError"), id="odmowa-po-tresci-maila"),
+    ],
+)
+def test_ponowienie_po_porazce_smtp_czyta_wyslane_od_nowa_i_nie_wysyla_drugi_raz_maila_ktory_gmail_przyjal(
+    tmp_path: Path, failure: InboxUnreachable | MailRefused
+) -> None:
+    box = SmtpBezOdpowiedziPoPrzyjeciu(failure=failure)
+    app = wysylka_centrum(tmp_path, box)
+    app.view()
+
+    first = app.send("Anna Łącka")
+    again = app.send("Anna Łącka")
+
+    assert (first["sent_now"], first["row"]["state"]["state"]) == (False, "not_sent")
+    assert (again["sent_now"], again["row"]["state"]["state"]) == (False, "sent")
+    assert len(box.mailed) == 1
+
+
 def test_strona_wysylki_bez_pliku_dostepu_do_skrzynki_nie_pisze_do_dziennika_centrum(tmp_path: Path) -> None:
     app = wysylka_centrum(tmp_path, FakeMailbox(state="missing"))
 

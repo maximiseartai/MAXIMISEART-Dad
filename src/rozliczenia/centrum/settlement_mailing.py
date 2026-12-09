@@ -68,6 +68,7 @@ def _key(token: str, name: str) -> _Key:
 class _SentRead:
     since: date
     started: float
+    smtp_failures: int
     attachments: tuple[SentAttachment, ...]
 
 
@@ -99,6 +100,7 @@ class SettlementMailing:
         self._send_lock = threading.Lock()
         self._lock = threading.Lock()
         self._last_read: _SentRead | None = None
+        self._smtp_failures = 0
         self._sent: dict[_Key, SentAttachment] = {}
         self._failures: dict[_Key, str] = {}
         self._orders: dict[tuple[Path, datetime | None], bool] = {}
@@ -188,6 +190,9 @@ class SettlementMailing:
         started = self._clock()
         outcome = self._mailbox.send_attachment(mail, at)
         smtp_ms = _ms(self._clock() - started)
+        if not isinstance(outcome, MailSent):
+            with self._lock:
+                self._smtp_failures += 1
         match outcome:
             case MailSent():
                 with self._lock:
@@ -232,8 +237,13 @@ class SettlementMailing:
 
     def _sent_before_mail(self, tuesday: date) -> tuple[_ReadOutcome, int | None]:
         with self._lock:
-            last = self._last_read
-        if last is not None and last.since <= tuesday and self._clock() - last.started < SENT_READ_SERVES_S:
+            last, smtp_failures = self._last_read, self._smtp_failures
+        if (
+            last is not None
+            and last.smtp_failures == smtp_failures
+            and last.since <= tuesday
+            and self._clock() - last.started < SENT_READ_SERVES_S
+        ):
             return SentAttachments(last.attachments), None
         return self._read_sent(tuesday)
 
@@ -241,10 +251,12 @@ class SettlementMailing:
         if self._mailbox.access() != "ready":
             return InboxUnreachable("missing"), None
         started = self._clock()
+        with self._lock:
+            smtp_failures = self._smtp_failures
         found = self._mailbox.sent_attachments(since)
         if isinstance(found, SentAttachments):
             with self._lock:
-                self._last_read = _SentRead(since, started, found.attachments)
+                self._last_read = _SentRead(since, started, smtp_failures, found.attachments)
         return found, _ms(self._clock() - started)
 
     def _period(

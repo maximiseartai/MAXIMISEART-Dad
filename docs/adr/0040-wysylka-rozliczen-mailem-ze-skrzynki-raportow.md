@@ -50,7 +50,7 @@ skrzynkę raportów z hasłem aplikacji.
   potwierdzeniu przeglądarka wysyła maile po jednym zapytaniu; odznaka wiersza zmienia się, gdy jego mail wychodzi, a
   na końcu powiadomienie mówi, ile poszło. Porażka jednego maila nie zatrzymuje reszty.
 - **Wysyłka bez powtórek.** Serwer wysyła po jednym mailu pod blokadą i przed każdym sprawdza „Wysłane” z odczytu nie
-  starszego niż 5 minut, a starszy odczyt powtarza (dopisek 2026-12-09): plik już
+  starszego niż 5 minut i sprzed żadnej porażki SMTP, a inaczej czyta je od nowa (dopisek 2026-12-09): plik już
   wysłany i niezmieniony wraca ze swoim stanem bez maila (podwójne kliknięcie, druga karta, ponowienie), a zmieniony idzie
   tylko z `resend`. Gmail kładzie mail w „Wysłanych” z opóźnieniem, więc maile wysłane w tej pracy Centrum serwer pamięta
   też w pamięci procesu. „Wysłanych”, których nie da się przeczytać, serwer nie zgaduje: plik nie idzie, a wiersz mówi
@@ -89,8 +89,10 @@ skrzynce bez odczytu; strona nie pokazuje okresów bez Rozliczeń pracowników.
 każdego maila od wtorku okresu, a 30 s ciszy gniazda odmawiało maila. Przy wolnym IMAP Gmaila u taty większość
 maili partii dostała tak odmowę „nie wyszło”, choć SMTP działał, a ten sam okres po południu poszedł bez odmowy.
 Odtąd serwer pamięta w pamięci procesu swój ostatni udany odczyt „Wysłanych” (strony albo maila) i sprawdza mail na
-nim, gdy od początku tego odczytu minęło mniej niż 5 minut, a odczyt sięga wtorku okresu maila; inaczej czyta
-„Wysłane” od nowa, a nieudany odczyt odmawia maila jak dotąd. Maile wysłane od tego odczytu serwer zna z pamięci
+nim, gdy od początku tego odczytu minęło mniej niż 5 minut, odczyt sięga wtorku okresu maila i od jego początku żadna
+wysyłka SMTP nie skończyła się porażką; inaczej czyta „Wysłane” od nowa, a nieudany odczyt odmawia maila jak dotąd.
+Porażka SMTP unieważnia odczyt, bo Gmail mógł przyjąć mail, zanim połączenie padło, a Centrum zna jako wysłany tylko
+mail z udaną odpowiedzią SMTP. Maile wysłane od tego odczytu serwer zna z pamięci
 procesu, więc partia, którą tata potwierdzi w 5 minut od otwarcia strony, idzie bez IMAP przed mailem. Gwarancja „bez
 powtórek” zostaje dla wszystkiego, co wysłało Centrum w tej pracy. Ryzyko, które zmiana dodaje: rozliczenie wysłane
 ręcznie z Gmaila po początku pamiętanego odczytu, a przed kliknięciem w Centrum, czyli najwyżej 5 minut wcześniej,
