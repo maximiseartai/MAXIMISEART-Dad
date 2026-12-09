@@ -38,6 +38,14 @@ Powiadomienie o naprawie z Kontekstu Powiadomieniem o nowej wersji.
 i folder okresów do Ustawień Centrum, a stary plik Wykonawców
 (`worker_mapping.yaml`) zastępuje Lista Wykonawców (`wykonawcy.yaml`).
 
+Dopisek 9.12.2026: pobranie `main` i tagów Wydań wysyła Token do Zgłoszeń
+w nagłówku tylko pod adres repozytorium narzędzia, gdy plik klucza jest na
+komputerze. Publiczne repozytorium przyjmuje go albo pobranie bez niego tak
+samo, a prywatne wpuszcza tylko token z odczytem treści tego repozytorium;
+bez takiego tokenu GitHub prosi o logowanie i Komunikat to mówi. Repozytorium
+może więc stać się prywatne bez nowej instalacji u taty ani u Andrzeja, gdy
+ich Token do Zgłoszeń obejmie też repozytorium narzędzia.
+
 ## Kontekst
 
 Diagnoza i Powiadomienie o naprawie każą tacie „Zaktualizuj narzędzie”, ale

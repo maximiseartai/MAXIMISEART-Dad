@@ -1,9 +1,10 @@
 """Skrzynka Zgłoszeń z kluczem taty: jedyne miejsce, które czyta klucz i wie, czy Skrzynka go przyjmuje.
 
 Kolejka Skrzynki, Powiadomienia i Zgłoszenia pytają Skrzynkę tylko przez ``KeyedBox``; nikt poza nim nie czyta
-``config/zgloszenia-klucz.txt`` i nie podaje klucza adapterowi. Jedynym innym odbiorcą klucza jest Aktualność narzędzia:
-``github_key`` daje jej klucz do pytań o Wydania publicznego repozytorium (wyższy limit pytań API GitHuba), a odpowiedź na
-nie, także odmowa, nie jest werdyktem o kluczu (``tool_freshness``). Bez pliku klucza każda operacja to ``NoKey`` bez
+``config/zgloszenia-klucz.txt`` i nie podaje klucza adapterowi. Jedynymi innymi odbiorcami klucza są Aktualność i
+Aktualizacja narzędzia: ``github_key`` daje im klucz do pytań o Wydania i do pobrania repozytorium narzędzia (wyższy limit
+pytań API GitHuba, dostęp do repozytorium, gdy nie jest publiczne), a odpowiedź na nie, także odmowa, nie jest werdyktem o
+kluczu (``tool_freshness``, ``tool_update``). Bez pliku klucza każda operacja to ``NoKey`` bez
 zapytania. Każda odpowiedź adaptera na pytanie z kluczem jest werdyktem o tym kluczu: odmowa przy zakładaniu issue
 albo liście issue to „klucz odrzucony”, każda inna odpowiedź Skrzynki (także odmowa treści) to „klucz przyjęty”, a
 brak sieci niczego nie zmienia. Odmowa komentarza, pytania o komentarze issue i poprawki komentarza mówi o issue
@@ -623,7 +624,8 @@ class KeyedBox:
         return "refused" if verdict.refused else "accepted"
 
     def github_key(self) -> str | None:
-        """Klucz do pytań Aktualności narzędzia i Powiadomienia o nowej wersji do API GitHuba; ``None`` bez pliku klucza
+        """Klucz do pytań Aktualności narzędzia i Powiadomienia o nowej wersji do API GitHuba i do pobrania w Aktualizacji
+        narzędzia; ``None`` bez pliku klucza
         i dla klucza, którego nie da się wysłać w nagłówku (``github.sendable``), bo taki nagłówek wywraca pytanie,
         zanim dojdzie do GitHuba, a pytanie bez tokenu i tak dostaje odpowiedź.
 

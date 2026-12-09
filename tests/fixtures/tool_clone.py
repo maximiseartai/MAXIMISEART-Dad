@@ -6,8 +6,8 @@ narzędzia taty na pierwszym commicie. ``publish`` dodaje do `main` w „origin�
 nowy commit i, jak Maks, wydaje go jako następne Wydanie (``released``);
 ``release`` robi to później. ``in_clone`` robi w klonie to, co mógłby zrobić ktoś przy
 komputerze taty; ``state`` to wszystko, co aktualizacja mogłaby w klonie
-zmienić. ``unreachable_origin``, ``origin_asking_for_login`` i ``origin_that_stalls`` to GitHub bez
-internetu, GitHub, który prosi o logowanie, i GitHub, którego odpowiedź stoi, wszystkie na tym komputerze. Żaden
+zmienić. ``unreachable_origin``, ``origin_asking_for_login``, ``origin_behind_token`` i ``origin_that_stalls`` to GitHub
+bez internetu, GitHub, który prosi o logowanie, prywatne repozytorium za tokenem i GitHub, którego odpowiedź stoi, wszystkie na tym komputerze. Żaden
 pomocnik nie łączy się z siecią.
 
 Każdy test dostaje własne trzy repozytoria, ale proces testów buduje Gitem każdą
@@ -16,6 +16,7 @@ pierwszą wersję tylko raz i potem ją kopiuje (``built_once``).
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -410,6 +411,68 @@ class _LoginRequired(BaseHTTPRequestHandler):
 @contextmanager
 def origin_asking_for_login() -> Iterator[str]:
     with serwer_http(_LoginRequired, name="github-logowanie") as server:
+        yield f"{server.url}/MAXIMISEART-Dad.git"
+
+
+class _BehindToken(BaseHTTPRequestHandler):
+    """GitHub z prywatnym repozytorium: ``git http-backend`` za nagłówkiem z ``key``, bez niego prośba o logowanie."""
+
+    origin: Path
+    key: str
+
+    def do_GET(self) -> None:
+        self._answer(b"")
+
+    def do_POST(self) -> None:
+        self._answer(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+
+    def _answer(self, body: bytes) -> None:
+        # ZEWNĘTRZNE: GitHub przyjmuje token jako hasło Basic przy dowolnej nazwie użytkownika (docs.github.com, Using a personal access token on the command line)
+        pair = base64.b64decode(self.headers.get("Authorization", "Basic ").removeprefix("Basic ")).decode()
+        if pair.partition(":")[2] != self.key:
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="GitHub"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        path, _, query = self.path.partition("?")
+        backend = subprocess.run(
+            ["git", "http-backend"],
+            input=body,
+            capture_output=True,
+            check=True,
+            env=os.environ
+            | {
+                "GIT_PROJECT_ROOT": str(self.origin.parent),
+                "GIT_HTTP_EXPORT_ALL": "1",
+                "PATH_INFO": f"/{self.origin.name}{path.removeprefix('/MAXIMISEART-Dad.git')}",
+                "QUERY_STRING": query,
+                "REQUEST_METHOD": self.command,
+                "CONTENT_TYPE": self.headers.get("Content-Type", ""),
+                "CONTENT_LENGTH": str(len(body)),
+                "HTTP_CONTENT_ENCODING": self.headers.get("Content-Encoding", ""),
+                "GIT_PROTOCOL": self.headers.get("Git-Protocol", ""),
+            },
+        )
+        head, _, payload = backend.stdout.partition(b"\r\n\r\n")
+        fields = dict(line.split(": ", 1) for line in head.decode().split("\r\n"))
+        self.send_response(int(fields.pop("Status", "200").split()[0]))
+        for name, value in fields.items():
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+@contextmanager
+def origin_behind_token(origin: Path, key: str) -> Iterator[str]:
+    """Repozytorium ``origin`` jako prywatne repozytorium narzędzia na GitHubie: pobiera tylko Git z tokenem ``key``."""
+
+    handler = type("_BehindThisToken", (_BehindToken,), {"origin": origin, "key": key})
+    with serwer_http(handler, name="github-prywatne") as server:
         yield f"{server.url}/MAXIMISEART-Dad.git"
 
 

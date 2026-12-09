@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
@@ -226,10 +227,11 @@ class ToolClone:
     origin: str = REPOSITORY_URL
     find_git: Callable[[], Path | None] = find_git
     install: Callable[[Path], bool] = pip_install
+    key: Callable[[], str | None] = lambda: None
 
     @classmethod
-    def of_system(cls) -> ToolClone:
-        return cls(TOOL_ROOT)
+    def of_system(cls, key: Callable[[], str | None]) -> ToolClone:
+        return cls(TOOL_ROOT, key=key)
 
     def update(self, on_step: Callable[[Step], None] = lambda step: None) -> UpdateResult:
         git = self.find_git()
@@ -245,7 +247,7 @@ class ToolClone:
         if run.branch() != BRANCH:
             return UpdateResult(OTHER_BRANCH, before, None)
         on_step("fetching")
-        fetch_failure = run.fetch(self.origin)
+        fetch_failure = run.fetch(self.origin, self.key())
         if fetch_failure is not None:
             return UpdateResult(fetch_failure, before, None)
         newest = MainLine(_main_tips(run), _release_commits(run)).newest()
@@ -502,7 +504,9 @@ class _Git:
     executable: Path
     root: Path
 
-    def run(self, *args: str, timeout_s: float = _LOCAL_TIMEOUT_S) -> subprocess.CompletedProcess[str]:
+    def run(
+        self, *args: str, timeout_s: float = _LOCAL_TIMEOUT_S, secrets: Mapping[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
         command = [
             str(self.executable),
             # ZEWNĘTRZNE: Git odmawia pracy w repozytorium innego właściciela niż użytkownik, który go uruchomił, dopóki to repozytorium nie stoi w safe.directory (https://git-scm.com/docs/git-config#Documentation/git-config.txt-safedirectory)
@@ -517,7 +521,9 @@ class _Git:
             *args,
         ]
         with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-            returncode = _run_tree(command, env=_quiet_environment(), stdout=output, stderr=errors, timeout_s=timeout_s)
+            returncode = _run_tree(
+                command, env=_quiet_environment() | dict(secrets or {}), stdout=output, stderr=errors, timeout_s=timeout_s
+            )
             return subprocess.CompletedProcess(command, returncode, _text_of(output), _text_of(errors))
 
     def check(self, *args: str) -> None:
@@ -552,9 +558,12 @@ class _Git:
             raise GitFailed("diff")
         return result.returncode == 1
 
-    def fetch(self, origin: str) -> str | None:
+    def fetch(self, origin: str, key: str | None = None) -> str | None:
+        # ZEWNĘTRZNE: --config-env bierze wartość wpisu ze zmiennej środowiska, więc token nie stoi w wierszu polecenia; http.<adres>.extraHeader idzie tylko do tego adresu (https://git-scm.com/docs/git#Documentation/git.txt---config-envnameenvvar, https://git-scm.com/docs/git-config#Documentation/git-config.txt-httpltURLgt)
+        authorized = () if key is None else (f"--config-env=http.{origin}.extraHeader={_AUTHORIZATION}",)
         try:
             result = self.run(
+                *authorized,
                 "-c",
                 "http.proxy=",
                 "-c",
@@ -569,6 +578,7 @@ class _Git:
                 f"+refs/heads/{BRANCH}:{_FETCHED_MAIN}",
                 f"+refs/tags/v*:{_RELEASES}v*",
                 timeout_s=_FETCH_TIMEOUT_S,
+                secrets=None if key is None else {_AUTHORIZATION: _basic_authorization(key)},
             )
         except subprocess.TimeoutExpired:
             return NO_CONNECTION
@@ -576,6 +586,15 @@ class _Git:
             return None
         asked_for_login = any(sign in result.stderr.lower() for sign in _ENGLISH_LOGIN_SIGNS)
         return LOGIN if asked_for_login else NO_CONNECTION
+
+
+_AUTHORIZATION: Final = "ROZLICZENIA_GITHUB_AUTORYZACJA"
+
+
+def _basic_authorization(key: str) -> str:
+    # ZEWNĘTRZNE: Git po HTTPS przyjmuje token GitHuba jako hasło przy dowolnej nazwie użytkownika (https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#using-a-personal-access-token-on-the-command-line)
+    pair = base64.b64encode(f"x-access-token:{key}".encode()).decode("ascii")
+    return f"Authorization: Basic {pair}"
 
 
 # ZEWNĘTRZNE: GitHub prosi o logowanie także przy repozytorium, którego nie widzi (https://docs.github.com/en/repositories/creating-and-managing-repositories/troubleshooting-cloning-errors)

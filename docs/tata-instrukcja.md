@@ -304,7 +304,7 @@ przed wysłaniem.
 |---|---|
 | „brak połączenia z GitHubem” | Sprawdź internet i kliknij `Zaktualizuj narzędzie` jeszcze raz. Bez internetu przycisku może nie być; wraca najpóźniej minutę po powrocie internetu, gdy wrócisz do karty Centrum. |
 | „nie ma Gita” | Przekaż sprawę Maksowi: kliknij `Wyślij do Maksa`. |
-| „GitHub prosi o logowanie” | Nie loguj się nigdzie. Przekaż sprawę Maksowi: kliknij `Wyślij do Maksa`. |
+| „GitHub nie wpuszcza do repozytorium narzędzia” | Nie loguj się nigdzie. Przekaż sprawę Maksowi: kliknij `Wyślij do Maksa`. |
 | „inna gałąź narzędzia” | Przekaż sprawę Maksowi: kliknij `Wyślij do Maksa`. |
 | „zmiany zrobione na tym komputerze” | Przekaż sprawę Maksowi: kliknij `Wyślij do Maksa`. |
 | „Nie udało się zainstalować bibliotek” | Kliknij `Zaktualizuj narzędzie` jeszcze raz. Jeśli komunikat wraca, kliknij `Wyślij do Maksa`. |

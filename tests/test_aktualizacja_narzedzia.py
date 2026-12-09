@@ -21,6 +21,7 @@ from rozliczenia.centrum.tool_update import (
     GitFailed,
     InterruptedUpdate,
     JournalKept,
+    UPDATED,
     ToolClone,
     UpdateResult,
     find_git,
@@ -43,6 +44,7 @@ from tests.fixtures.tool_clone import (
     git,
     github_api_of,
     origin_asking_for_login,
+    origin_behind_token,
     origin_that_stalls,
     tool_repository,
     unreachable_origin,
@@ -294,6 +296,33 @@ def test_github_proszacy_o_logowanie_konczy_sie_od_razu_bez_pytania_a_klon_zosta
     assert result == UpdateResult("LOGOWANIE", before=before, after=None)
     assert elapsed < 20
     assert not (tmp_path / "pomocnik-logowania-zapytany").exists()
+    assert repository.state() == unchanged
+
+
+def test_z_prywatnego_repozytorium_aktualizacja_pobiera_wydanie_tokenem_do_zgloszen(
+    repository: ToolRepository, tmp_path: Path
+) -> None:
+    released = repository.publish({"src/narzedzie.py": "WERSJA = 2\n"})
+
+    with origin_behind_token(repository.origin, "token-taty") as origin:
+        result = ToolClone(repository.clone, origin=origin, key=lambda: "token-taty").update()
+
+    assert (result.code, result.after) == (UPDATED, released)
+    assert repository.head() == released
+
+
+@pytest.mark.parametrize("key", [None, "inny-token"], ids=["bez-tokenu", "token-bez-dostepu"])
+def test_prywatne_repozytorium_bez_tokenu_z_dostepem_to_prosba_o_logowanie_a_klon_zostaje_bez_zmian(
+    repository: ToolRepository, tmp_path: Path, key: str | None
+) -> None:
+    repository.publish({"src/narzedzie.py": "WERSJA = 2\n"})
+    before = repository.head()
+    unchanged = repository.state()
+
+    with origin_behind_token(repository.origin, "token-taty") as origin:
+        result = ToolClone(repository.clone, origin=origin, key=lambda: key).update()
+
+    assert result == UpdateResult("LOGOWANIE", before=before, after=None)
     assert repository.state() == unchanged
 
 

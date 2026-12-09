@@ -648,7 +648,7 @@ no_connection [BRAK_POLACZENIA]
   Co zrobić: Narzędzie działa dalej w poprzedniej wersji. Sprawdź internet i kliknij „Zaktualizuj narzędzie” jeszcze raz.
 
 login_required [LOGOWANIE]
-  Co się stało: Nie zaktualizowano narzędzia: GitHub prosi o logowanie.
+  Co się stało: Nie zaktualizowano narzędzia: GitHub nie wpuszcza do repozytorium narzędzia. Token do Zgłoszeń na tym komputerze nie ma do niego dostępu albo go brakuje.
   Gdzie: narzędzie na tym komputerze
   Co zrobić: Narzędzie działa dalej w poprzedniej wersji. Przekaż sprawę Maksowi: kliknij „Wyślij do Maksa”.
 

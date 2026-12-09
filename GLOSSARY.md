@@ -842,7 +842,7 @@ Token, którym Centrum rozliczeń wysyła do Skrzynki Zgłoszeń.
 Wpisuje go Maks na komputerze taty, a tata go nie widzi.
 Andrzej ma na swoim komputerze własny Token do Zgłoszeń do tej samej Skrzynki, z własną datą ważności, którego też nie widzi; Maks unieważnia go bez szkody dla tokenu taty.
 Może go brakować albo Skrzynka może go odrzucić; wtedy z tego komputera nic nie wychodzi, dopóki Maks go nie naprawi, a tata albo Andrzej widzi, że Token do Zgłoszeń nie działa i ma skontaktować się z Maksem.
-Tym samym tokenem Centrum pyta publiczne repozytorium narzędzia o Wydania (ADR 0014); gdy GitHub go tam nie przyjmie, Centrum pyta bez niego, a Token do Zgłoszeń dalej działa.
+Tym samym tokenem Centrum pyta repozytorium narzędzia o Wydania (ADR 0014) i pobiera z niego Aktualizację narzędzia (ADR 0009); gdy GitHub go tam nie przyjmie, Centrum pyta bez niego, a Token do Zgłoszeń dalej działa.
 _Avoid_: klucz, hasło
 
 ## Kolejka wysyłki

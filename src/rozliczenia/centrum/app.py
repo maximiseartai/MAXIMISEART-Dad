@@ -330,7 +330,7 @@ def create_app(
     shutdown.refuse_while(runs.shutdown_refusal)
     updates = ToolUpdates(
         work,
-        lambda: tool_update or ToolClone.of_system(),
+        lambda: tool_update or ToolClone.of_system(box.github_key),
         runs,
         surroundings.tool_freshness.local,
         reports,

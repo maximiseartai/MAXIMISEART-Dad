@@ -38,7 +38,12 @@ def no_connection() -> Message:
 
 
 def login_required() -> Message:
-    return Message(code=LOGIN, what=f"{_NOT_UPDATED} GitHub prosi o logowanie.", where=_TOOL, action=_TO_MAKS)
+    return Message(
+        code=LOGIN,
+        what=f"{_NOT_UPDATED} GitHub nie wpuszcza do repozytorium narzędzia. Token do Zgłoszeń na tym komputerze nie ma do niego dostępu albo go brakuje.",
+        where=_TOOL,
+        action=_TO_MAKS,
+    )
 
 
 def other_branch() -> Message:
