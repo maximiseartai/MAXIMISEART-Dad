@@ -9314,7 +9314,7 @@ def test_partia_maili_idzie_na_jednym_odczycie_wyslanych_gdy_skrzynka_potem_milk
 
 
 @pytest.mark.parametrize(
-    ("read_s", "po_s", "sent_now"),
+    ("sekundy_odczytu", "po_s", "sent_now"),
     [
         pytest.param(0, 299, True, id="odczyt-sprzed-4-min-59-s"),
         pytest.param(0, 300, False, id="odczyt-sprzed-5-min"),
@@ -9322,9 +9322,9 @@ def test_partia_maili_idzie_na_jednym_odczycie_wyslanych_gdy_skrzynka_potem_milk
     ],
 )
 def test_wysylka_czyta_wyslane_od_nowa_gdy_ostatni_odczyt_zaczal_sie_piec_minut_temu(
-    tmp_path: Path, read_s: int, po_s: int, sent_now: bool
+    tmp_path: Path, sekundy_odczytu: int, po_s: int, sent_now: bool
 ) -> None:
-    box = MilknaceWyslane(read_s=read_s)
+    box = MilknaceWyslane(read_s=sekundy_odczytu)
     app = wysylka_centrum(tmp_path, box, box.clock)
     app.view()
     app.clock.pause(po_s)
