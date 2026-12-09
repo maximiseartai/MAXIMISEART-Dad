@@ -183,7 +183,7 @@ MUTATIONS = (
         "okno czeka na przeładowanie po „Załaduj do zlecenia” w jednym czasie okna z odpowiedzią i bez otwarcia strony",
         (
             Edit(BROWSER, "        with _doing(Operation.RELOAD), suppress(PlaywrightTimeoutError):\n", "        with _doing(Operation.RELOAD):\n"),
-            Edit(BROWSER, "timeout=2 * self._timeout_ms) as reload:", "timeout=self._timeout_ms) as reload:"),
+            Edit(BROWSER, "timeout=RELOAD_TIME_LIMITS * self._timeout_ms) as reload:", "timeout=self._timeout_ms) as reload:"),
         ),
         explorer("granica-czasu", "zaladuj-do-zlecenia"),
         "efenix odpowiada wolno, ale w czasie okna, zapisuje Wycenę Emmetta, a Wycena staje do Maksa",

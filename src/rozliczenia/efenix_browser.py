@@ -176,6 +176,7 @@ from .efenix_page import (
 __all__ = [
     "LOGIN_TIMEOUT_MS",
     "PROFILE_DIRECTORY",
+    "RELOAD_TIME_LIMITS",
     "TIMEOUT_MS",
     "BrowserEfenix",
     "LaunchOptions",
@@ -190,6 +191,7 @@ PROFILE_DIRECTORY: Final = "przegladarka-efenix"
 """Folder profilu przeglądarki narzędzia w katalogu narzędzia: na dysku lokalnym taty, poza OneDrive, w ``.gitignore``."""
 
 TIMEOUT_MS: Final = 30_000
+RELOAD_TIME_LIMITS: Final = 2
 _ABORTED: Final = "net::ERR_ABORTED"
 LOGIN_TIMEOUT_MS: Final = 15 * 60_000
 LOGIN_POLL_MS: Final = 2_000
@@ -769,13 +771,13 @@ class BrowserEfenix:
         """Jedyne czekanie na przeładowanie strony, które skrypt efenix robi po działaniu ``act`` (``Operation.RELOAD``),
         z odpowiedzią przeładowania jak ``_go``. Wyjątek ``act`` kończy czekanie bez przeładowania.
 
-        Czas czekania biegnie od początku ``act``, więc mieści dwa czasy okna: odpowiedź efenix, na którą ``act`` czeka
-        czas okna, i przeładowanie po niej. Gdy skrypt efenix nie przeładował strony w tym czasie, okno samo otwiera jej
-        adres raz (``_go``), bo efenix mógł już zapisać zmianę: to tylko odczyt, a nowa strona nie przeładuje się już
-        skryptem starej. Czy efenix zapisał zmianę, rozstrzyga ten, kto czyta stronę, a nie okno."""
+        Czas czekania biegnie od początku ``act``, więc mieści ``RELOAD_TIME_LIMITS`` czasów okna: odpowiedź efenix, na
+        którą ``act`` czeka czas okna, i przeładowanie po niej. Gdy skrypt efenix nie przeładował strony w tym czasie, okno
+        samo otwiera jej adres raz (``_go``), bo efenix mógł już zapisać zmianę: to tylko odczyt, a nowa strona nie
+        przeładuje się już skryptem starej. Czy efenix zapisał zmianę, rozstrzyga ten, kto czyta stronę, a nie okno."""
 
         with _doing(Operation.RELOAD), suppress(PlaywrightTimeoutError):
-            with self._page.expect_navigation(wait_until="load", timeout=2 * self._timeout_ms) as reload:
+            with self._page.expect_navigation(wait_until="load", timeout=RELOAD_TIME_LIMITS * self._timeout_ms) as reload:
                 act()
             return reload.value
         return self._go(self._page.url)

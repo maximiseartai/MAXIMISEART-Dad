@@ -2616,11 +2616,11 @@ def test_odciecie_efenix_od_kazdego_zadania_wyceny_to_jedno_zatrzymanie_okna_a_p
     assert (None if at is None else at.row) in rows, (at, rows)
     if at is not None:
         assert (at.place, at.total) == (at.row - 17, 2), at
-        time_limits = 5 if first in _RELOADED_BY_SCRIPT else 2
-        assert at.failed is not None and at.failed.duration_ms < time_limits * timeout_ms, (
-            "krok okna kończy się Zatrzymaniem w czasie okna z zapasem jednego czasu okna, a krok z przeładowaniem strony"
-            " po „Załaduj do zlecenia” także po dwóch czasach okna na przeładowanie, jednym na otwarcie strony przez okno"
-            f" i jednym na pytanie o zamkniętą kartę: {at}"
+        waits = efenix_browser.RELOAD_TIME_LIMITS + 2 if first in _RELOADED_BY_SCRIPT else 1
+        assert at.failed is not None and at.failed.duration_ms < (waits + 1) * timeout_ms, (
+            "krok okna kończy się Zatrzymaniem po swoich czekaniach z zapasem jednego czasu okna: zwykły krok czeka czas"
+            " okna, a krok z przeładowaniem strony po „Załaduj do zlecenia” RELOAD_TIME_LIMITS czasów okna na przeładowanie,"
+            f" czas okna na otwarcie strony przez okno i czas okna na pytanie o zamkniętą kartę: {at}"
         )
     assert [result.order.row for result in facts.summary.results] == list(range(18, 18 if at is None else at.row))
     assert _kept(stopped) or after_stop == untouched, (after_stop, untouched)
