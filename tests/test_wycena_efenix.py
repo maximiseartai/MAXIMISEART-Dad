@@ -2532,6 +2532,9 @@ _LIST_ON_START = WHOLE_RUN.index(("POST", SEARCH))
 _READ_BY_WINDOW = tuple(WHOLE_RUN.index(("POST", path)) for path in (SEARCH, FILL_EMMETT, SAVE_QUANTITY))
 _SECOND_ORDER_PAGE_REPEATS_FIRST = WHOLE_RUN.index(("GET", ORDER_PAGE), WHOLE_RUN.index(("GET", LIST_PAGE), 1))
 _WRITES = {("POST", path) for path in (SET_DATE, LOAD_EMMETT, SAVE_QUANTITY)}
+_RELOADED_BY_SCRIPT = tuple(
+    loaded + offset for loaded, request in enumerate(WHOLE_RUN) if request == ("POST", LOAD_EMMETT) for offset in (1, 2)
+)
 _FULL_SWEEP_BEFORE_WINDOW_OR_OUTAGE_CHANGE = os.environ.get("PELNY_PRZEGLAD_EFENIX") == "1"
 SWEEP = [
     pytest.param(first, outage, id=f"{first:02d}-{path.replace('/', '-')}-{outage.name}")
@@ -2540,6 +2543,7 @@ SWEEP = [
     if _FULL_SWEEP_BEFORE_WINDOW_OR_OUTAGE_CHANGE
     or (outage is Outage.CUT and (first < _SECOND_ORDER_PAGE_REPEATS_FIRST or (method, path) in _WRITES))
     or first in _READ_BY_WINDOW
+    or first == _RELOADED_BY_SCRIPT[0]
 ]
 
 
@@ -2612,7 +2616,12 @@ def test_odciecie_efenix_od_kazdego_zadania_wyceny_to_jedno_zatrzymanie_okna_a_p
     assert (None if at is None else at.row) in rows, (at, rows)
     if at is not None:
         assert (at.place, at.total) == (at.row - 17, 2), at
-        assert at.failed is not None and at.failed.duration_ms < 2 * timeout_ms, at
+        time_limits = 5 if first in _RELOADED_BY_SCRIPT else 2
+        assert at.failed is not None and at.failed.duration_ms < time_limits * timeout_ms, (
+            "krok okna kończy się Zatrzymaniem w czasie okna z zapasem jednego czasu okna, a krok z przeładowaniem strony"
+            " po „Załaduj do zlecenia” także po dwóch czasach okna na przeładowanie, jednym na otwarcie strony przez okno"
+            f" i jednym na pytanie o zamkniętą kartę: {at}"
+        )
     assert [result.order.row for result in facts.summary.results] == list(range(18, 18 if at is None else at.row))
     assert _kept(stopped) or after_stop == untouched, (after_stop, untouched)
     assert status_changes == 0
@@ -2834,12 +2843,20 @@ def _as_is(_page: Page) -> Callable[[Efenix], Efenix]:
     return lambda efenix: efenix
 
 
+def _slow_order_page_and_late_answer(page: Page) -> Callable[[Efenix], Efenix]:
+    page.route(f"**/{ORDER_PAGE}*", _after(1.5))
+    return _answering(LOAD_EMMETT, _after(2.4))(page)
+
+
 @pytest.mark.parametrize(
     ("mode", "reload_ms", "prepare"),
     [
         pytest.param(PricingMode.FILL, 5_000, _as_is, id="przeladowanie-po-czasie-okna"),
         pytest.param(PricingMode.FILL, 600_000, _as_is, id="bez-przeladowania"),
         pytest.param(PricingMode.FILL, EFENIX_EMMETT_RELOAD_MS, _answering(LOAD_EMMETT, _after(2.4)), id="odpowiedz-tuz-przed-czasem-okna"),
+        pytest.param(
+            PricingMode.FILL, EFENIX_EMMETT_RELOAD_MS, _slow_order_page_and_late_answer, id="odpowiedz-tuz-przed-czasem-okna-i-wolna-strona-zlecenia"
+        ),
         pytest.param(PricingMode.FORWARD, 5_000, _as_is, id="z-przekazaniem-przeladowanie-po-czasie-okna"),
         pytest.param(PricingMode.FORWARD, 600_000, _as_is, id="z-przekazaniem-bez-przeladowania"),
     ],
