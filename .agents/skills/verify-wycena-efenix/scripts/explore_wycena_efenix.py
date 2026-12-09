@@ -150,19 +150,17 @@ START: Final = StartFacts(
 )
 """The start of every run as Centrum writes it in the first line of the dziennik; fixed, so the dziennik differs between
 runs only in its entries and their moments."""
-LIMIT_MS: Final = 3_000 + EFENIX_EMMETT_RELOAD_MS
-"""The window's time limit in a run whose fault meets that limit (``meets_limit``): the 3 s of the sweep of
-``tests/test_wycena_efenix.py`` and the reload the efenix script makes after „Załaduj do zlecenia”, which the window
-waits for in the same time limit as its answer, so an answer to it just before the limit (``early_s``) comes as late as
-one to any other request."""
+LIMIT_MS: Final = 4_000
+"""The window's time limit in a run that meets that limit (``meets_limit``); ``QUIET_S`` and the silences that
+``SKILL.md`` names come from runs with it."""
 CALM_LIMIT_MS: Final = 30_000
 """The window's time limit in every other run: the run without a fault, second runs and faults whose run never waits
 for the limit. A wait for it is a violation there whatever the window made of it (``QUIET_S``), so a longer one hides no
 answer or reload that never comes, and a case whose window waits for it on healthy code goes red instead of costing the
-limit; with ``LIMIT_MS`` a busy machine that reloads the page after „Załaduj do zlecenia” later than 4 s stopped such a
-run on the time limit, and with 15 s the run without a fault of the busy-machine test on a Windows runner in CI was
-silent 14.6 s, by the log's length alone most likely at that reload (#2061). It stays well under ``CASE_LIMIT_S``, so a run that waits for it once still ends within
-the run's limit."""
+limit; with ``LIMIT_MS`` an answer or a page the window opens itself that takes a busy machine longer than 4 s stops
+such a run on the time limit, and with 15 s the run without a fault of the busy-machine test on a Windows runner in CI was silent 14.6 s, by the log's length
+alone most likely at the reload after „Załaduj do zlecenia” (#2061). It stays well under ``CASE_LIMIT_S``, so a run that
+waits for it once still ends within the run's limit."""
 QUIET_S: Final = (CALM_LIMIT_MS - LIMIT_MS) / 1000
 """A window with ``CALM_LIMIT_MS`` that sent the proxy no request this long waited for that limit (``quiet``): such a wait
 is silent for the whole limit but the requests of its own step, which come within ``LIMIT_MS`` on healthy code, and no
@@ -366,17 +364,24 @@ class Cause(enum.Enum):
 @dataclass(frozen=True)
 class Expect:
     """Allowed outcomes of one fault at one request: a Zatrzymanie of one of ``stops``, a run that ends like the
-    reference (``same``) or one that leaves the faulted order to Dad and ends the rest like the reference (``left``)."""
+    reference (``same``) or one that leaves the faulted order to Dad and ends the rest like the reference (``left``).
+    ``past_limit``: the run waits past the window's time limit without a stop on it, so it meets that limit
+    (``meets_limit``) though ``stops`` has no ``Cause.TIMEOUT``."""
 
     stops: frozenset[Cause] = frozenset()
     same: bool = False
     left: bool = False
+    past_limit: bool = False
 
 
 _START = {Role.LIST_START, Role.LIST_FILE_START}
 _ORDER_PAGES = {Role.ORDER_OPEN, Role.ORDER_DATED, Role.RELOADED}
 _LISTS = {Role.LIST_START, Role.LIST_AGAIN}
 _FILES = {Role.LIST_FILE_START, Role.LIST_FILE_AGAIN, Role.ORDER_FILE, Role.DATED_FILE, Role.RELOADED_FILE}
+_RELOADED = {Role.RELOADED, Role.RELOADED_FILE}
+"""The page the efenix script reloads after „Załaduj do zlecenia” and its files: the window waits for that reload up to
+two time limits from its click, and when the reload does not come by then, opens the page itself
+(``efenix_browser.BrowserEfenix._reloaded``)."""
 
 
 def _tail() -> frozenset[Call]:
@@ -416,8 +421,10 @@ def _expected(fault: Fault, call: Call, role: Role) -> Expect:
     is not that
     (``efenix_pricing._emmett``: „Strona bez ilości po każdej innej propozycji, także po pustym oknie Emmetta po padniętej
     propozycji, to UnexpectedPage z Shape.EMMETT_NOT_LOADED”, #908); an expired session stays a logout. An answer to „Załaduj
-    do zlecenia” just before the end of the window's wait, which includes the reload the efenix script makes after it
-    (``early_s``), ends like the reference: the window waits for the answer and the reload within its time limit."""
+    do zlecenia” just before the window's time limit ends like the reference, and so does the page reloaded after it, or
+    its file, that comes just before or after that limit or never (``_RELOADED``): the window waits for the reload two
+    time limits from the click and then opens the page itself, which is only a read, so a late or lost reload is no
+    Zatrzymanie."""
 
     start = {Cause.UNREACHABLE} if role in _START else set()
     style = call.path.endswith(".css")
@@ -426,9 +433,11 @@ def _expected(fault: Fault, call: Call, role: Role) -> Expect:
             return Expect(frozenset({Cause.NETWORK, Cause.TIMEOUT, *start}))
         case Fault.STALLED | Fault.SLOW:
             return Expect(frozenset({Cause.TIMEOUT, *start}))
+        case Fault.HUNG | Fault.LATE_AFTER if role in _RELOADED:
+            return Expect(same=True, past_limit=True)
         case Fault.HUNG | Fault.LATE_AFTER:
             return Expect(frozenset({Cause.TIMEOUT, *start}), same=role is Role.BY_LIST)
-        case Fault.LATE_BEFORE if role is Role.LOAD:
+        case Fault.LATE_BEFORE if role is Role.LOAD or role in _RELOADED:
             return Expect(same=True)
         case Fault.LATE_BEFORE:
             return Expect(frozenset({Cause.TIMEOUT, *start}), same=True)
@@ -514,37 +523,26 @@ def applies(fault: Fault, role: Role) -> bool:
             return True
 
 
-_RELOAD_WAIT = {Role.LOAD, Role.RELOADED, Role.RELOADED_FILE}
-"""Requests the window waits for in the time limit of „Załaduj do zlecenia”, which runs from its click to the end of the
-reload (``efenix_browser.load_emmett``: ``expect_navigation`` around the answer)."""
-
-
-def early_s(role: Role) -> float:
-    """How long before the window's time limit an answer ``LATE_BEFORE`` to a request of ``role`` comes: the answer to
-    „Załaduj do zlecenia”, the reloaded page and its files share one time limit with the reload the efenix script starts
-    1 s after that answer (``EFENIX_EMMETT_RELOAD_MS``), so their answer comes earlier by the reload."""
-
-    return EARLY_S + (EFENIX_EMMETT_RELOAD_MS / 1000 if role in _RELOAD_WAIT else 0)
-
-
 _PLACED: Final = frozenset({Fault.LATE_BEFORE})
 """Faults whose answer the proxy places just before the window's time limit: their run meets the limit also where the
-window may not stop on it (at „Załaduj do zlecenia”, ``early_s``)."""
+window may not stop on it (at „Załaduj do zlecenia” and the page reloaded after it)."""
 
 
 def meets_limit(case: Case) -> bool:
     """Whether the run of ``case`` meets the window's time limit: the domain table lets it stop on the time limit
-    (``Cause.TIMEOUT``, the one source ``allows`` also reads), or its answer comes just before the limit (``_PLACED``).
-    ``limit_gaps`` reds a case where these differ from what ``allows`` lets a run stop on."""
+    (``Cause.TIMEOUT``, the one source ``allows`` also reads) or wait past it (``Expect.past_limit``), or its answer comes
+    just before the limit (``_PLACED``). ``limit_gaps`` reds a case where these differ from what ``allows`` lets a run
+    stop on."""
 
-    return case.fault in _PLACED or Cause.TIMEOUT in _expected(case.fault, case.call, case.role).stops
+    expect = _expected(case.fault, case.call, case.role)
+    return case.fault in _PLACED or expect.past_limit or Cause.TIMEOUT in expect.stops
 
 
 def plan_of(case: Case | None) -> Plan:
     if case is None:
         return Plan(limit_s=CALM_LIMIT_MS / 1000, early_s=EARLY_S)
     limit_ms = LIMIT_MS if meets_limit(case) else CALM_LIMIT_MS
-    return Plan(case.fault, case.call, limit_ms / 1000, early_s=early_s(case.role))
+    return Plan(case.fault, case.call, limit_ms / 1000, early_s=EARLY_S)
 
 
 def classify(facts: PricingStopped, code: str) -> Cause:
@@ -1488,15 +1486,17 @@ def known_gaps() -> list[str]:
 
 def limit_gaps() -> list[str]:
     """Each case may stop on the window's time limit (``allows``) exactly when its run meets that limit (``meets_limit``),
-    but for an answer placed just before it (``_PLACED``): a case allowed to stop on a limit of 15 s would wait for it on
-    healthy code (#1906), and a run that waits 15 s for a forbidden stop hides no violation."""
+    but for an answer placed just before it (``_PLACED``) and a run that waits past it (``Expect.past_limit``): a case
+    allowed to stop on a limit of 15 s would wait for it on healthy code (#1906), and a run that waits 15 s for a
+    forbidden stop hides no violation."""
 
     gaps = []
     for case in cases(list(AXES), None):
-        stops = allows(expected(case.fault, case.call, case.role), Cause.TIMEOUT)
+        expect = expected(case.fault, case.call, case.role)
+        stops = allows(expect, Cause.TIMEOUT)
         if stops and not meets_limit(case):
             gaps.append(f"{case.name}: Zatrzymanie na limicie dozwolone, a przebieg czeka limitu {CALM_LIMIT_MS / 1000:.0f} s")
-        elif not stops and meets_limit(case) and case.fault not in _PLACED:
+        elif not stops and meets_limit(case) and case.fault not in _PLACED and not expect.past_limit:
             gaps.append(f"{case.name}: Zatrzymanie na limicie zabronione, a przebieg mierzy limit {LIMIT_MS / 1000:.0f} s")
     return gaps
 

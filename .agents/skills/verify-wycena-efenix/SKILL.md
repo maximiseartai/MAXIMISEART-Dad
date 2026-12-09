@@ -61,6 +61,9 @@ from these sentences, never from a run:
   a page efenix really sent in another shape (a redirect elsewhere) may be a shape.
   A run that does not stop ends like the reference or leaves the faulted order to Dad (a date efenix did
   not save is `DateRefused.NOT_SAVED`); it never makes an order gotowe that differs from one run without a fault.
+  A page reloaded after „Załaduj do zlecenia”, or its file, that comes late or never ends like the reference: the
+  window waits for the reload two time limits from its click and then opens the page itself, which is only a read
+  (`efenix_browser.BrowserEfenix._reloaded`, `_RELOADED`).
   Harm: Maks chases a changed efenix that never changed, or Dad gets a Znacznik on an order nobody checked with Emmett.
 - **BEZ_ZMIANY_STATUSU**: every run of the explorer is a Wycena in the mode without Przekazanie (`PricingMode.FILL`, the
   default), in which the window never changes an order's status (`status_changes == 0`), never clicks Przekazanie do
@@ -107,11 +110,12 @@ No server to keep: each run starts its own Atrapa efenix (`tools/lib/atrapy/atra
 (`scripts/awarie_efenix.py`) on free ports of `127.0.0.1`, and each worker its own headless Chromium of Playwright.
 The scenario is two synthetic orders (`file_orders()`): order 1 (row 18) ends gotowe after the date, Emmett (with T one
 less than the file, like the S of #960) and two quantities, T over Emmett's and AG; order 2 (row 19) ends with an
-Ostrzeżenie Emmetta, because Emmett has more than the file in T. The window's time limit is 4 s (`LIMIT_MS`: 3 s and the 1 s reload after „Załaduj do zlecenia”, which it
-waits for in the same limit) in a case the domain table lets stop on the time limit (`Cause.TIMEOUT` in `_expected`:
-a network fault, an answer that comes late or never, a page file waited for in vain) or whose answer comes just before
-it (`_PLACED`), and 30 s (`CALM_LIMIT_MS`) in the run without a fault, in second runs and in every other case, so a
-busy machine does not turn a late reload into a stop. The table is the one source of where a run may stop on the limit:
+Ostrzeżenie Emmetta, because Emmett has more than the file in T. The window's time limit is 4 s (`LIMIT_MS`) in a case
+the domain table lets stop on the time limit (`Cause.TIMEOUT` in `_expected`: a network fault, an answer that comes
+late or never, a page file waited for in vain), whose run waits past it without a stop (`Expect.past_limit`: the page
+reloaded after „Załaduj do zlecenia”, or its file, late or never) or whose answer comes just before it (`_PLACED`), and
+30 s (`CALM_LIMIT_MS`) in the run without a fault, in second runs and in every other case, so a busy machine does not
+turn a slow step into a stop. The table is the one source of where a run may stop on the limit:
 `meets_limit` and `allows` read it, and `limit_gaps` reds a case where they differ (`LUKA MODELU`). A run with 30 s
 never waits for it, and the proxy's clock tells, not the Zatrzymanie: a window that sent the proxy no request for 26 s
 (`QUIET_S`, the 30 s less the `LIMIT_MS` in which its own step's requests come) waited for its limit, which is

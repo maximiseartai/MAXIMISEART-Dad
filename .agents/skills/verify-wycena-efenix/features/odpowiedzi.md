@@ -18,6 +18,8 @@ request ran, and the login page under the address of an order page.
 - The same refusal after a failed proposal, whose empty Emmett dialog looks like Emmett proposing nothing, is
   `Shape.EMMETT_NOT_LOADED` too: only a proposal that came whole with 2xx makes a page without any quantity an empty
   Wycena Emmetta (#908).
+- An answer that never comes to the page reloaded after „Załaduj do zlecenia”, or to its file, ends like the
+  reference: the window waits for the reload two time limits from its click and then opens the page itself.
 
 ## How to get to it (user POV)
 

@@ -1843,9 +1843,7 @@ SLOW_RELOAD = (
 
 @pytest.mark.dlugi
 @pytest.mark.timeout(EXPLORER_LIMIT_S + 40)
-def test_przeladowanie_po_zaladuj_do_zlecenia_dluzsze_niz_limit_okna_nie_daje_naruszenia_a_awaria_przed_ktora_okno_stanelo_jest_luka(
-    tmp_path: Path,
-) -> None:
+def test_przeladowanie_po_zaladuj_do_zlecenia_dluzsze_niz_limit_okna_nie_zatrzymuje_wyceny_i_nie_daje_naruszenia(tmp_path: Path) -> None:
     code, lines = _explorer_in_own_process(
         "--run-dir",
         str(tmp_path),
@@ -1859,11 +1857,41 @@ def test_przeladowanie_po_zaladuj_do_zlecenia_dluzsze_niz_limit_okna_nie_daje_na
     )
 
     output = "\n".join(lines)
+    assert (code, lines[-1:]) == (0, ["WYCENA EFENIX OK"]), output
+
+
+SLOW_SEARCH = (
+    "import functools, sys\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "import explore_wycena_efenix as explorer\n"
+    "explorer.atrapa_efenix = functools.partial(explorer.atrapa_efenix, answer_delay_s=explorer.LIMIT_MS / 1000 + 1)\n"
+    "raise SystemExit(explorer.main(sys.argv[2:]))\n"
+)
+
+
+@pytest.mark.dlugi
+@pytest.mark.timeout(EXPLORER_LIMIT_S + 40)
+def test_awaria_przed_ktora_okno_stanelo_na_szukaniu_dluzszym_niz_limit_okna_jest_luka_modelu(tmp_path: Path) -> None:
+    code, lines = _explorer_in_own_process(
+        "--run-dir",
+        str(tmp_path),
+        "--variant",
+        "granica-czasu",
+        "--rola",
+        "zaladuj-do-zlecenia",
+        "--rownolegle",
+        "4",
+        program=("-c", SLOW_SEARCH, str(EXPLORER.parent)),
+    )
+
+    output = "\n".join(lines)
     assert code == 2, output
     assert [line for line in lines if line.startswith(("NOWE NARUSZENIE", "LUKA MODELU"))] == [
-        "LUKA MODELU: awaria nie zadziałała w 4 próbach: HUNG przy POST action_load_emmett.php #2 [zaladuj-do-zlecenia]"
+        f"LUKA MODELU: awaria nie zadziałała w 4 próbach: {fault} przy POST action_load_emmett.php #{order} [zaladuj-do-zlecenia]"
+        for order in (1, 2)
+        for fault in ("LATE_BEFORE", "LATE_AFTER")
     ], output
-    assert lines[-1] == "WYCENA EFENIX: LUKA MODELU (1)", output
+    assert lines[-1] == "WYCENA EFENIX: LUKA MODELU (4)", output
 
 
 def test_czesci_przegladu_z_ci_czesci_skladaja_sie_na_caly_zakres_kazdy_przypadek_raz() -> None:

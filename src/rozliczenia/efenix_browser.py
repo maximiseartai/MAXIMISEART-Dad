@@ -60,7 +60,8 @@ zakresu efenix, które dzień spoza zakresu zamienia na dzisiejszy. Gdy w polu n
 zamyka kalendarz bez „Potwierdź”; inaczej klika „Potwierdź” i czeka na odpowiedź ``action_set_date_of_instalation.php``.
 Tekstowi ``#data_install`` po niej nie wierzy, bo skrypt efenix wpisuje go przy każdej odpowiedzi. Wycenę Emmetta ładuje przyciskiem
 ``#button_emmett`` i „Załaduj do zlecenia” w ``#dialog_emmett``: czeka na odpowiedź ``action_load_emmett.php`` i na
-przeładowanie strony, które robi skrypt efenix, i czyta stronę od nowa. Odpowiedź z przekierowaniem na ``page_login.php``
+przeładowanie strony, które robi skrypt efenix, a gdy go nie ma, otwiera stronę zlecenia sama (``_reloaded``), i czyta stronę
+od nowa. Odpowiedź z przekierowaniem na ``page_login.php``
 to ``LoggedOut``, ze statusem błędu (4xx, 5xx) ``UnexpectedPage`` ze statusem (``HttpStatus``), a z przekierowaniem gdzie
 indziej ``UnexpectedPage`` z odpowiedzią w budowie, której okno nie zna; po każdej z nich okno strony nie czyta. Po
 odpowiedzi 2xx skrypt przeładowuje stronę także wtedy, gdy efenix odmówił, a strona bez Wyceny Emmetta wygląda jak pusta
@@ -766,11 +767,18 @@ class BrowserEfenix:
 
     def _reloaded(self, act: Callable[[], None]) -> Response | None:
         """Jedyne czekanie na przeładowanie strony, które skrypt efenix robi po działaniu ``act`` (``Operation.RELOAD``),
-        z odpowiedzią przeładowania jak ``_go``. Wyjątek ``act`` kończy czekanie bez przeładowania."""
+        z odpowiedzią przeładowania jak ``_go``. Wyjątek ``act`` kończy czekanie bez przeładowania.
 
-        with _doing(Operation.RELOAD), self._page.expect_navigation(wait_until="load", timeout=self._timeout_ms) as reload:
-            act()
-        return reload.value
+        Czas czekania biegnie od początku ``act``, więc mieści dwa czasy okna: odpowiedź efenix, na którą ``act`` czeka
+        czas okna, i przeładowanie po niej. Gdy skrypt efenix nie przeładował strony w tym czasie, okno samo otwiera jej
+        adres raz (``_go``), bo efenix mógł już zapisać zmianę: to tylko odczyt, a nowa strona nie przeładuje się już
+        skryptem starej. Czy efenix zapisał zmianę, rozstrzyga ten, kto czyta stronę, a nie okno."""
+
+        with _doing(Operation.RELOAD), suppress(PlaywrightTimeoutError):
+            with self._page.expect_navigation(wait_until="load", timeout=2 * self._timeout_ms) as reload:
+                act()
+            return reload.value
+        return self._go(self._page.url)
 
 
 class _Failed(Exception):
