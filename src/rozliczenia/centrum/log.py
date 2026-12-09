@@ -192,11 +192,23 @@ class CentrumLog:
         named = ({} if failure is None else {"typ": failure}) | ({} if file is None else {"plik": file})
         self._write("przypomnienia-porazka", przyczyna=cause, **named)
 
-    def settlement_mailed(self, *, period: str) -> None:
-        self._write("rozliczenie-wyslane", okres=period)
+    def settlement_mailed(self, *, period: str, imap_ms: int | None = None, smtp_ms: int | None = None) -> None:
+        self._write("rozliczenie-wyslane", okres=period, **_mail_durations(imap_ms, smtp_ms))
 
-    def settlement_mail_failed(self, *, period: str, cause: SettlementMailFailure, failure: str | None = None) -> None:
-        self._write("rozliczenie-niewyslane", okres=period, przyczyna=cause, **({} if failure is None else {"typ": failure}))
+    def settlement_mail_failed(
+        self,
+        *,
+        period: str,
+        cause: SettlementMailFailure,
+        failure: str | None = None,
+        imap_ms: int | None = None,
+        smtp_ms: int | None = None,
+    ) -> None:
+        named = ({} if failure is None else {"typ": failure}) | _mail_durations(imap_ms, smtp_ms)
+        self._write("rozliczenie-niewyslane", okres=period, przyczyna=cause, **named)
+
+    def settlement_mailing_unread(self, *, failure: str, imap_ms: int) -> None:
+        self._write("wysylka-bez-odczytu", typ=failure, imap_ms=imap_ms)
 
     def view_timed(
         self,
@@ -289,3 +301,7 @@ def _quoted(value: str | int) -> str:
 
 def _period(period: str | None) -> str:
     return period or _NO_PERIOD
+
+
+def _mail_durations(imap_ms: int | None, smtp_ms: int | None) -> dict[str, int]:
+    return {key: value for key, value in (("imap_ms", imap_ms), ("smtp_ms", smtp_ms)) if value is not None}

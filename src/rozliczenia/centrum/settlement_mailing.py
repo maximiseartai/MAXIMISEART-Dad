@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 import threading
 from typing import Final, assert_never
@@ -55,12 +55,23 @@ from rozliczenia.worker_report_inbox import (
 )
 
 MAILING_PERIODS: Final = 12
+SENT_READ_SERVES_S: Final = 300.0
 
 _Key = tuple[str, str]
 
 
 def _key(token: str, name: str) -> _Key:
     return token, unicodedata.normalize("NFC", name).casefold()
+
+
+@dataclass(frozen=True)
+class _SentRead:
+    since: date
+    started: float
+    attachments: tuple[SentAttachment, ...]
+
+
+_ReadOutcome = SentAttachments | PasswordRejected | InboxUnreachable
 
 
 @dataclass(frozen=True)
@@ -84,8 +95,10 @@ class SettlementMailing:
         self._mailbox = mailbox
         self._files = files
         self._now = now
+        self._clock = work.clock
         self._send_lock = threading.Lock()
         self._lock = threading.Lock()
+        self._last_read: _SentRead | None = None
         self._sent: dict[_Key, SentAttachment] = {}
         self._failures: dict[_Key, str] = {}
         self._orders: dict[tuple[Path, datetime | None], bool] = {}
@@ -108,10 +121,12 @@ class SettlementMailing:
                 periods.append((folder, entries))
             if len(periods) == MAILING_PERIODS:
                 break
-        sent = self._read_sent(periods[-1][0]) if periods else SentAttachments(())
+        sent, imap_ms = self._read_sent(periods[-1][0].period.tuesday) if periods else (SentAttachments(()), None)
         mailbox: contract.MailboxState = contract.MailboxReady(state="ready")
         if not isinstance(sent, SentAttachments):
             mailbox = contract.MailboxUnreadable(state="unreadable", message=_unreadable_sentence(sent))
+            if imap_ms is not None:
+                self._log.settlement_mailing_unread(failure=_cause(sent), imap_ms=imap_ms)
         return contract.MailingReady(
             state="ready",
             mailbox=mailbox,
@@ -141,24 +156,26 @@ class SettlementMailing:
             worker = listed_worker(entry.worker, inputs.workers)
             if worker is None or not worker.addresses:
                 return contract.MailingSent(row=self._row(folder, entry, inputs, ()), sent_now=False)
-            sent = self._read_sent(folder)
+            sent, imap_ms = self._sent_before_mail(folder.period.tuesday)
             if not isinstance(sent, SentAttachments):
-                self._fail(folder, entry, "wyslane-bez-odczytu", mailing_messages.sent_unread(), _cause(sent))
+                self._fail(folder, entry, "wyslane-bez-odczytu", mailing_messages.sent_unread(), _cause(sent), imap_ms=imap_ms)
                 return contract.MailingSent(row=self._row(folder, entry, inputs, ()), sent_now=False)
             state = self._state(folder, entry, worker, sent.attachments)
             if not sendable(state) or (resend(state) and not request.resend):
                 return contract.MailingSent(row=_row(folder, entry, worker, state), sent_now=False)
-            sent_now = self._mail(folder, entry, worker, inputs)
+            sent_now = self._mail(folder, entry, worker, inputs, imap_ms)
             row = self._row(folder, entry, inputs, sent.attachments)
             return contract.MailingSent(row=row, sent_now=sent_now)
 
-    def _mail(self, folder: PeriodFolder, entry: WorkerSettlementFile, worker: Worker, inputs: _Inputs) -> bool:
+    def _mail(
+        self, folder: PeriodFolder, entry: WorkerSettlementFile, worker: Worker, inputs: _Inputs, imap_ms: int | None
+    ) -> bool:
         token = folder.period.token
         try:
             content = self._files.read(entry.path, despite_excel_lock=False).content
         except WorkbookError as error:
             sentence = mailing_messages.file_open_in_excel() if error.problem is Problem.OPEN_IN_EXCEL else mailing_messages.file_unreadable()
-            self._fail(folder, entry, "plik", sentence, error.problem.name)
+            self._fail(folder, entry, "plik", sentence, error.problem.name, imap_ms=imap_ms)
             return False
         at = self._now()
         mail = AttachmentMail(
@@ -168,7 +185,9 @@ class SettlementMailing:
             entry.path.name,
             content,
         )
+        started = self._clock()
         outcome = self._mailbox.send_attachment(mail, at)
+        smtp_ms = _ms(self._clock() - started)
         match outcome:
             case MailSent():
                 with self._lock:
@@ -176,14 +195,14 @@ class SettlementMailing:
                         entry.path.name, frozenset(worker.addresses), at, by_centrum=True
                     )
                     self._failures.pop(_key(token, entry.path.name), None)
-                self._log.settlement_mailed(period=token)
+                self._log.settlement_mailed(period=token, imap_ms=imap_ms, smtp_ms=smtp_ms)
                 return True
             case PasswordRejected():
-                self._fail(folder, entry, "haslo-odrzucone", mailing_messages.password_rejected())
+                self._fail(folder, entry, "haslo-odrzucone", mailing_messages.password_rejected(), imap_ms=imap_ms, smtp_ms=smtp_ms)
             case InboxUnreachable(cause=cause):
-                self._fail(folder, entry, "brak-sieci", mailing_messages.no_network(), cause)
+                self._fail(folder, entry, "brak-sieci", mailing_messages.no_network(), cause, imap_ms=imap_ms, smtp_ms=smtp_ms)
             case MailRefused(cause=cause):
-                self._fail(folder, entry, "odmowa-wysylki", mailing_messages.mail_refused(), cause)
+                self._fail(folder, entry, "odmowa-wysylki", mailing_messages.mail_refused(), cause, imap_ms=imap_ms, smtp_ms=smtp_ms)
             case _:
                 assert_never(outcome)
         return False
@@ -195,10 +214,15 @@ class SettlementMailing:
         cause: SettlementMailFailure,
         sentence: str,
         failure: str | None = None,
+        *,
+        imap_ms: int | None,
+        smtp_ms: int | None = None,
     ) -> None:
         with self._lock:
             self._failures[_key(folder.period.token, entry.path.name)] = sentence
-        self._log.settlement_mail_failed(period=folder.period.token, cause=cause, failure=failure)
+        self._log.settlement_mail_failed(
+            period=folder.period.token, cause=cause, failure=failure, imap_ms=imap_ms, smtp_ms=smtp_ms
+        )
 
     def _usable_inputs(self) -> _Inputs:
         inputs = _inputs(self._settings.snapshot())
@@ -206,10 +230,22 @@ class SettlementMailing:
             raise refusal.mailing_without_workers()
         return inputs
 
-    def _read_sent(self, oldest: PeriodFolder) -> SentAttachments | PasswordRejected | InboxUnreachable:
+    def _sent_before_mail(self, tuesday: date) -> tuple[_ReadOutcome, int | None]:
+        with self._lock:
+            last = self._last_read
+        if last is not None and last.since <= tuesday and self._clock() - last.started < SENT_READ_SERVES_S:
+            return SentAttachments(last.attachments), None
+        return self._read_sent(tuesday)
+
+    def _read_sent(self, since: date) -> tuple[_ReadOutcome, int | None]:
         if self._mailbox.access() != "ready":
-            return InboxUnreachable("missing")
-        return self._mailbox.sent_attachments(oldest.period.tuesday)
+            return InboxUnreachable("missing"), None
+        started = self._clock()
+        found = self._mailbox.sent_attachments(since)
+        if isinstance(found, SentAttachments):
+            with self._lock:
+                self._last_read = _SentRead(since, started, found.attachments)
+        return found, _ms(self._clock() - started)
 
     def _period(
         self,
@@ -351,6 +387,10 @@ def _utc(moment: datetime) -> datetime:
     return moment.astimezone(timezone.utc)
 
 
+def _ms(seconds: float) -> int:
+    return round(seconds * 1000)
+
+
 def _unreadable_sentence(outcome: PasswordRejected | InboxUnreachable) -> str:
     match outcome:
         case PasswordRejected():
@@ -361,7 +401,7 @@ def _unreadable_sentence(outcome: PasswordRejected | InboxUnreachable) -> str:
             return mailing_messages.mailbox_unreachable()
 
 
-def _cause(outcome: PasswordRejected | InboxUnreachable) -> str | None:
+def _cause(outcome: PasswordRejected | InboxUnreachable) -> str:
     return outcome.cause if isinstance(outcome, InboxUnreachable) else type(outcome).__name__
 
 

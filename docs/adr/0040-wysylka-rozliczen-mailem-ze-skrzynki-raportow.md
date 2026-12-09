@@ -49,7 +49,8 @@ skrzynkę raportów z hasłem aplikacji.
 - **Jedno zapytanie na mail, po kolei.** „Wyślij N rozliczeń” otwiera okno z podglądem każdego maila (1 z N), a po
   potwierdzeniu przeglądarka wysyła maile po jednym zapytaniu; odznaka wiersza zmienia się, gdy jego mail wychodzi, a
   na końcu powiadomienie mówi, ile poszło. Porażka jednego maila nie zatrzymuje reszty.
-- **Wysyłka bez powtórek.** Serwer wysyła po jednym mailu pod blokadą i przed każdym znowu czyta „Wysłane”: plik już
+- **Wysyłka bez powtórek.** Serwer wysyła po jednym mailu pod blokadą i przed każdym sprawdza „Wysłane” z odczytu nie
+  starszego niż 5 minut, a starszy odczyt powtarza (dopisek 2026-12-09): plik już
   wysłany i niezmieniony wraca ze swoim stanem bez maila (podwójne kliknięcie, druga karta, ponowienie), a zmieniony idzie
   tylko z `resend`. Gmail kładzie mail w „Wysłanych” z opóźnieniem, więc maile wysłane w tej pracy Centrum serwer pamięta
   też w pamięci procesu. „Wysłanych”, których nie da się przeczytać, serwer nie zgaduje: plik nie idzie, a wiersz mówi
@@ -71,7 +72,8 @@ skrzynkę raportów z hasłem aplikacji.
 - **Bez zleceń.** Pusty Szablon pracownika nie idzie. Centrum poznaje go po braku Wykonawcy w `WYKONAWCA` od pierwszego
   Wiersza danych (odczyt kolumny z XML, bez openpyxl), tylko dla pliku, który jeszcze nie poszedł, z pamięcią po chwili
   zmiany pliku. Plik, którego nie da się przeczytać, liczy się jako plik ze zleceniami: lepiej go pokazać niż ukryć.
-- **Dane.** Dziennik Centrum, Logi, Zgłoszenia i pomiary dostają tylko token okresu, przyczynę i nazwę typu wyjątku, bez
+- **Dane.** Dziennik Centrum, Logi, Zgłoszenia i pomiary dostają tylko token okresu, przyczynę, nazwę typu wyjątku i
+  czasy odczytu IMAP i wysyłki SMTP w milisekundach (dopisek 2026-12-09), bez
   nazw, adresów, nazw plików, tematu i treści (ADR 0028, ADR 0030); Zgłoszenie podaje zmianę tematu i treści samym
   znacznikiem. Przeglądarka pokazuje adresy i nazwy, bo to lokalne Centrum taty, a Lista Wykonawców już je pokazuje.
 - **Skrzynka bez odczytu.** Gdy „Wysłanych” nie da się przeczytać (brak hasła, odrzucone hasło, brak sieci), strona
@@ -82,6 +84,25 @@ ponownym starcie plik jest znów do wysłania albo, gdy mail jednak doszedł, wy
 liczy się jako wysłany; margines zegara 2 minuty jak w Przypomnieniach; odrzucone hasło przy wysyłce nie zakłada
 Zgłoszenia do Maksa, bo tata jest przy komputerze i hasło wymienia sam (ADR 0032); stan „nieznany” dla pliku przy
 skrzynce bez odczytu; strona nie pokazuje okresów bez Rozliczeń pracowników.
+
+**Dopisek (2026-12-09).** Dotąd serwer przed każdym mailem czytał „Wysłane” od nowa: nowa sesja IMAP, `BODYSTRUCTURE`
+każdego maila od wtorku okresu, a 30 s ciszy gniazda odmawiało maila. Przy wolnym IMAP Gmaila u taty większość
+maili partii dostała tak odmowę „nie wyszło”, choć SMTP działał, a ten sam okres po południu poszedł bez odmowy.
+Odtąd serwer pamięta w pamięci procesu swój ostatni udany odczyt „Wysłanych” (strony albo maila) i sprawdza mail na
+nim, gdy od początku tego odczytu minęło mniej niż 5 minut, a odczyt sięga wtorku okresu maila; inaczej czyta
+„Wysłane” od nowa, a nieudany odczyt odmawia maila jak dotąd. Maile wysłane od tego odczytu serwer zna z pamięci
+procesu, więc partia, którą tata potwierdzi w 5 minut od otwarcia strony, idzie bez IMAP przed mailem. Gwarancja „bez
+powtórek” zostaje dla wszystkiego, co wysłało Centrum w tej pracy. Ryzyko, które zmiana dodaje: rozliczenie wysłane
+ręcznie z Gmaila po początku pamiętanego odczytu, a przed kliknięciem w Centrum, czyli najwyżej 5 minut wcześniej,
+może pójść drugi raz. Po ponownym starcie Centrum zna maile poprzedniej pracy tylko z „Wysłanych”: mail, którego
+Gmail nie położył tam przed odczytem sprawdzającym, może pójść drugi raz, jak dotąd i jak przypomnienie (ADR 0030),
+a odczytem sprawdzającym bywa teraz odczyt strony, nie odczyt przy kliknięciu. Okno 5 minut to wybór agenta
+poprawki, nie Maksa: mieści podgląd i partię kilkunastu maili, a ryzyko ręcznej wysyłki ogranicza do minut.
+Odrzucone: tańsze zapytanie IMAP (temat zmienia tata, a IMAP nie szuka po nazwie załącznika bez rozszerzenia Gmaila)
+i jedna sesja IMAP na całą partię; oba zostawiają polecenia IMAP przed każdym mailem, a każde z nich może zamilknąć
+na 30 s. Wpisy `rozliczenie-wyslane` i `rozliczenie-niewyslane` dziennika Centrum podają czas IMAP (`imap_ms`, gdy
+mail czytał „Wysłane”) i SMTP (`smtp_ms`, gdy mail doszedł do SMTP), a nieudany odczyt „Wysłanych” na stronie
+zapisuje wpis `wysylka-bez-odczytu` z typem wyjątku i czasem IMAP.
 
 ## Odrzucone warianty
 

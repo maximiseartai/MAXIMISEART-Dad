@@ -92,7 +92,7 @@ from rozliczenia.centrum.settings.release_changes import RELEASE_CHANGES
 from rozliczenia.centrum.settings.quantity_exceptions import EXCEPTIONS, EXCEPTIONS_FILE, QuantityException
 from rozliczenia.centrum.settings.reminders import REMINDERS_FILE
 from rozliczenia.centrum.settings.settlement_mail import SETTLEMENT_MAIL, SETTLEMENT_MAIL_FILE
-from rozliczenia.centrum.mailing_messages import file_open_in_excel, mail_refused, mailbox_unreachable, sent_unread
+from rozliczenia.centrum.mailing_messages import file_open_in_excel, mail_refused, mailbox_unreachable, mailbox_without_access, sent_unread
 from rozliczenia.centrum.settings.workers import WORKERS, WORKERS_FILE
 from rozliczenia.centrum.tool_freshness import ToolFreshness
 from rozliczenia.worker_list import AddressesNotMoved, UnmatchedLogin, WorkerEntry, WorkerList
@@ -9314,10 +9314,17 @@ def test_partia_maili_idzie_na_jednym_odczycie_wyslanych_gdy_skrzynka_potem_milk
 
 
 @pytest.mark.parametrize(
-    ("po_s", "sent_now"), [pytest.param(299, True, id="odczyt-sprzed-4-min-59-s"), pytest.param(300, False, id="odczyt-sprzed-5-min")]
+    ("read_s", "po_s", "sent_now"),
+    [
+        pytest.param(0, 299, True, id="odczyt-sprzed-4-min-59-s"),
+        pytest.param(0, 300, False, id="odczyt-sprzed-5-min"),
+        pytest.param(200, 100, False, id="odczyt-zaczety-5-min-temu-trwal-200-s"),
+    ],
 )
-def test_wysylka_czyta_wyslane_od_nowa_gdy_ostatni_odczyt_ma_piec_minut(tmp_path: Path, po_s: int, sent_now: bool) -> None:
-    box = MilknaceWyslane()
+def test_wysylka_czyta_wyslane_od_nowa_gdy_ostatni_odczyt_zaczal_sie_piec_minut_temu(
+    tmp_path: Path, read_s: int, po_s: int, sent_now: bool
+) -> None:
+    box = MilknaceWyslane(read_s=read_s)
     app = wysylka_centrum(tmp_path, box, box.clock)
     app.view()
     app.clock.pause(po_s)
@@ -9328,11 +9335,21 @@ def test_wysylka_czyta_wyslane_od_nowa_gdy_ostatni_odczyt_ma_piec_minut(tmp_path
     assert ("przyczyna=wyslane-bez-odczytu typ=TimeoutError" in app.log()) is not sent_now
 
 
+def test_strona_wysylki_bez_pliku_dostepu_do_skrzynki_nie_pisze_do_dziennika_centrum(tmp_path: Path) -> None:
+    app = wysylka_centrum(tmp_path, FakeMailbox(state="missing"))
+
+    view = app.view()
+
+    assert view["mailbox"] == {"state": "unreadable", "message": mailbox_without_access()}
+    assert "wysylka-" not in app.log()
+
+
 def test_rozliczenie_wyslane_recznie_po_odczycie_strony_sprzed_pieciu_minut_nie_idzie_drugi_raz(tmp_path: Path) -> None:
-    app = wysylka_centrum(tmp_path)
+    in_sent: list[SentAttachment] = []
+    app = wysylka_centrum(tmp_path, FakeMailbox(attachments=in_sent))
     app.view()
     by_hand = WYSYLKA_CHWILA - timedelta(minutes=1)
-    app.mailbox.attachments.append(w_wyslanych(f"Rozliczenie {WYSYLKA_OKRES} - Anna Łącka.xlsx", [ADRES_ANNY], by_hand, by_centrum=False))
+    in_sent.append(w_wyslanych(f"Rozliczenie {WYSYLKA_OKRES} - Anna Łącka.xlsx", [ADRES_ANNY], by_hand, by_centrum=False))
     app.clock.pause(300)
 
     sent = app.send("Anna Łącka")
