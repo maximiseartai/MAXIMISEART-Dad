@@ -14,7 +14,7 @@ Jedyną operacją jest ``replay()``. Kształt danych:
   takiego odtworzenia nic by nie znaczył; to samo numer Wpisu raportu z maską strażnika i numer pamięci wpisów, którego
   nie ma w jednym Wpisie. Zastrzeżenie (maski strażnika w Kopii i w czynnościach Wpisów, wiersz Rejestru zleceń albo
   INTERMAX w obu położeniach bez komórek dozwolonych tylko w jednym, pole albo element, które strażnik pominął poza
-  wejściem, Wzorzec spoza Archiwum inny niż Wzorzec taty albo bez skrótu w Logach, Surowe zlecenia, dni nad wklejeniem, Atrapa w miejscu efenix, maile w postaci
+  wejściem, Wzorzec z folderu Konfiguracji inny niż Wzorzec taty albo bez skrótu w Logach, Surowe zlecenia, dni nad wklejeniem, Atrapa w miejscu efenix, maile w postaci
   kanonicznej zamiast maili taty) raport podaje przy każdym wyniku, bo może tłumaczyć różnicę.
 - Pliki wejścia powstają w katalogu roboczym z Kopii wejścia, pod tą samą nazwą w folderach o tych samych nazwach co
   u taty (``CopiedFile.folders``), więc Komunikaty nazywają te same plik i folder: każdy arkusz z nagłówkami i
@@ -24,11 +24,10 @@ Jedyną operacją jest ``replay()``. Kształt danych:
   danych zna dwie kolumny na lewo od nagłówka (#918), wiersze wklejenia INTERMAX krój wiersza z aplikacji, a wiersze
   INTERMAX Wpisania raportów krój uporządkowanych wierszy, bo Kopia ma tylko uporządkowane wiersze. W miejscu kolumn
   ``ADRES`` i numeru Orange stoją wartości syntetyczne z numerem wiersza (``SYNTHETIC_ADDRESS``, ``SYNTHETIC_ORANGE``),
-  których żaden plik taty nie ma. Wzorzec procesu odtworzenie bierze z Archiwum Logów okresu: plik
-  ``wzorzec-<SHA-256>.xlsx`` (``template_archive.asset_name``) ze skrótem z Logów (``LoggedFile.sha256``) w folderze
-  ``archive`` obok pliku Logów, z tymi bajtami, pod nazwą Wzorca z ``config``. Bez niego (Wzorzec, którego sprawdzenie
-  reguły danych nie przepuściło, Logi sprzed skrótu) bierze Wzorzec z folderu ``configuration`` i porównuje skrót: inny
-  Wzorzec niż u taty i Logi bez skrótu to zastrzeżenie. Listę Wykonawców ze startu bez adresów mają Logi
+  których żaden plik taty nie ma. Wzorce nie wychodzą z komputera taty (ADR 0025), więc odtworzenie bierze Wzorzec
+  procesu z kopii Maksa w folderze ``configuration`` i porównuje jej skrót ze skrótem z Logów (``LoggedFile.sha256``):
+  inny Wzorzec niż u taty i Logi bez skrótu to zastrzeżenie, które podaje skrót Wzorca taty. Listę Wykonawców ze
+  startu bez adresów mają Logi
   (``RunLog.workers``), a z Logów sprzed niej odtworzenie czyta ``wykonawcy.yaml`` z folderu ``configuration``
   (zastrzeżenie). Reguły ilości i Legenda czynności ze startu Uruchomienia są w Logach (``RunLog.quantity_rules``,
   ``RunLog.activity_legend``), a Przygotowanie i Przebieg z Logów sprzed ich zapisu liczą Regułami ilości i Legendą
@@ -61,7 +60,6 @@ import hashlib
 import json
 from pathlib import Path
 import platform
-import shutil
 from typing import Any, Final, assert_never
 
 from openpyxl import Workbook
@@ -95,7 +93,6 @@ from rozliczenia.centrum.process_kind import (
 from rozliczenia.centrum.report_entering_logs import EnteringReplay, ReplayedOrderless, Unreplayable
 from rozliczenia.centrum.logged_input_copy import LoggedCell, LoggedInputFile, LoggedSheet, LoggedTyped
 from rozliczenia.centrum.run_logs import Environment, LoggedFile, LoggedWorker, RunLog, StartFacts
-from rozliczenia.centrum.template_archive import asset_name
 from rozliczenia.centrum.run_logs_guard import GuardCut, guard_cuts, guard_logs
 from rozliczenia.centrum.runs import EndedRun
 from rozliczenia.centrum.settings_at_start import SettingsAtStart
@@ -267,25 +264,22 @@ def replay(
     work: Path,
     configuration: Path | None,
     efenix_today: date | None = None,
-    archive: Path | None = None,
 ) -> Report:
     """Odtwarza Uruchomienie ``record`` w katalogu roboczym ``work`` i porównuje je z Logami.
 
-    ``archive``: folder z plikami Archiwum Logów okresu, w którym odtworzenie szuka Wzorców z Logów
-    (``wzorzec-<SHA-256>.xlsx``; ``None``: bez Archiwum). ``configuration``: folder z Listą Wykonawców i Wzorcami pod
-    nazwami z ``config/`` narzędzia na Wzorzec, którego Archiwum nie ma, i Listę, której nie mają Logi (``None``: bez
-    niego, wtedy takie odtworzenie ma granicę blokującą). ``efenix_today``: dzisiejszy dzień kalendarza Atrapy efenix
+    ``configuration``: folder z Wzorcami pod nazwami z ``config/`` narzędzia i z Listą Wykonawców na Logi, które jej
+    nie mają (``None``: bez niego, wtedy odtworzenie procesu z Wzorcem ma granicę blokującą). ``efenix_today``: dzisiejszy dzień kalendarza Atrapy efenix
     (``None``: dzień startu Uruchomienia w czasie tego komputera).
     """
 
     kind = CATALOG.kind(record.process)
     rebuild = _rebuild(record.process)
-    sources = _sources(record, kind, rebuild, configuration, archive)
+    sources = _sources(record, kind, rebuild, configuration)
     limits = _limits(record, kind, rebuild, sources)
     if any(limit.blocking for limit in limits):
         return Report(Verdict.IMPOSSIBLE, None, tuple(limits))
     with ExitStack() as stack:
-        here = _Work(work, configuration, sources.placed(work), efenix_today, stack)
+        here = _Work(work, configuration, sources.templates, efenix_today, stack)
         rebuilt = rebuild.files(record, here)
         limits += rebuilt.limits
         if any(limit.blocking for limit in rebuilt.limits):
@@ -471,69 +465,43 @@ def _masked_limits(record: RunLog) -> list[Limit]:
 
 @dataclass(frozen=True)
 class _Sources:
-    """Skąd odtworzenie bierze Wzorce procesu: rola → plik z Archiwum Logów okresu (``archived``, kopiowany do katalogu
-    roboczego pod nazwą Wzorca z ``config``) albo z folderu Konfiguracji (``configured``), i granice tego wyboru, także
-    Listy Wykonawców spoza Logów."""
+    """Wzorce procesu z folderu Konfiguracji (rola → plik) i granice tego wyboru, także Listy Wykonawców spoza Logów."""
 
-    archived: Mapping[ConfigurationNeed, Path]
-    configured: Mapping[ConfigurationNeed, Path]
+    templates: Mapping[ConfigurationNeed, Path]
     limits: list[Limit]
-
-    def placed(self, work: Path) -> dict[ConfigurationNeed, Path]:
-        """Wzorce w katalogu roboczym ``work``: z Archiwum skopiowane pod nazwą z ``config`` (Komunikat nazywa Wzorzec tak
-        jak u taty), z folderu Konfiguracji na miejscu."""
-
-        placed = dict(self.configured)
-        for need, source in self.archived.items():
-            target = work / "konfiguracja" / _TEMPLATE_NAMES.path(need).name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
-            placed[need] = target
-        return placed
 
 
 _TEMPLATE_NAMES: Final = ConfigurationFiles.in_folder(Path())
 """Nazwy Wzorców w ``config`` narzędzia, pod którymi Logi mają ich pliki (``environment.files``)."""
 
 
-def _sources(
-    record: RunLog, kind: ProcessKind[Any, Any], rebuild: _Rebuild, configuration: Path | None, archive: Path | None
-) -> _Sources:
-    """Wzorzec procesu z Archiwum, gdy folder ``archive`` ma plik ``wzorzec-<SHA-256>.xlsx`` ze skrótem z Logów i tymi
-    bajtami; inaczej z folderu ``configuration``, którego brak blokuje odtworzenie, a inny skrót niż w Logach, Logi bez
+def _sources(record: RunLog, kind: ProcessKind[Any, Any], rebuild: _Rebuild, configuration: Path | None) -> _Sources:
+    """Wzorce procesu z folderu ``configuration``, którego brak blokuje odtworzenie; inny skrót niż w Logach, Logi bez
     skrótu i brak pliku to zastrzeżenie. Folderu potrzebuje też Lista Wykonawców, której nie mają Logi
     (``_configured_workers``)."""
 
     logged = {file.name: file for file in (record.environment.files or ())}
-    archived: dict[ConfigurationNeed, Path] = {}
-    missing: list[tuple[ConfigurationNeed, LoggedFile | None]] = []
-    for need in kind.configuration_needs:
-        file = logged.get(_TEMPLATE_NAMES.path(need).name)
-        sha256 = None if file is None else file.sha256
-        found = None if sha256 is None or archive is None else archive / asset_name(sha256)
-        if found is not None and found.is_file() and _sha256(found) == sha256:
-            archived[need] = found
-        else:
-            missing.append((need, file))
+    needed = [(need, logged.get(_TEMPLATE_NAMES.path(need).name)) for need in kind.configuration_needs]
     workers = _workers_from_configuration(record, kind, rebuild)
-    if not missing and not workers:
-        return _Sources(archived, {}, [])
+    if not needed and not workers:
+        return _Sources({}, [])
     if configuration is None or not configuration.is_dir():
-        wanted = ", ".join([*(_TEMPLATE_NAMES.path(need).name for need, _ in missing), *([WORKERS_FILE] if workers else [])])
+        wanted = ", ".join(
+            [*(_wanted(_TEMPLATE_NAMES.path(need).name, file) for need, file in needed), *([WORKERS_FILE] if workers else [])]
+        )
         return _Sources(
-            archived,
             {},
             [
                 Limit(
                     f"nie ma folderu Konfiguracji ({configuration or 'brak'}, --konfiguracja), a odtworzenie bierze z niego "
-                    f"{wanted}, których nie ma w Archiwum Logów okresu ani w Logach",
+                    f"{wanted}, których nie ma w Logach",
                     blocking=True,
                 )
             ],
         )
-    configured = {need: configuration / _TEMPLATE_NAMES.path(need).name for need, _ in missing}
+    configured = {need: configuration / _TEMPLATE_NAMES.path(need).name for need, _ in needed}
     limits = [
-        limit for need, file in missing if (limit := _configured_template(configured[need], file, configuration)) is not None
+        limit for need, file in needed if (limit := _configured_template(configured[need], file, configuration)) is not None
     ]
     if workers:
         absent = "" if (configuration / WORKERS_FILE).is_file() else f", a w folderze nie ma {WORKERS_FILE}"
@@ -543,16 +511,23 @@ def _sources(
                 f"{configuration}, a Lista taty mogła być inna{absent}"
             )
         )
-    return _Sources(archived, configured, limits)
+    return _Sources(configured, limits)
+
+
+def _wanted(name: str, logged: LoggedFile | None) -> str:
+    """Wzorzec, którego odtworzenie potrzebuje: nazwa z ``config`` i skrót Wzorca taty z Logów, gdy go mają."""
+
+    return name if logged is None or logged.sha256 is None else f"{name} (Wzorzec taty: SHA-256 {logged.sha256})"
 
 
 def _configured_template(path: Path, logged: LoggedFile | None, configuration: Path) -> Limit | None:
     """Zastrzeżenie o Wzorcu z folderu Konfiguracji ``path``: bez pliku, bez skrótu w Logach (Logi sprzed niego) albo z
-    innym skrótem niż Wzorzec taty; ``None``: ten sam skrót, czyli ten sam Wzorzec."""
+    innym skrótem niż Wzorzec taty, z pełnym skrótem Wzorca taty, po którym Maks znajdzie swoją kopię; ``None``: ten sam
+    skrót, czyli ten sam Wzorzec."""
 
     name = path.name
     if not path.is_file():
-        return Limit(f"pliku {name} nie ma w Archiwum Logów okresu ani w folderze Konfiguracji {configuration}")
+        return Limit(f"w folderze Konfiguracji {configuration} nie ma {_wanted(name, logged)}")
     if logged is None or logged.sha256 is None:
         size = "" if logged is None or logged.size is None else f" (u taty {logged.size} B, tu {path.stat().st_size} B)"
         return Limit(
@@ -563,8 +538,8 @@ def _configured_template(path: Path, logged: LoggedFile | None, configuration: P
     if here == logged.sha256:
         return None
     return Limit(
-        f"{name} z {configuration} różni się od Wzorca taty (SHA-256 u taty {logged.sha256[:12]}…, tu {here[:12]}…), "
-        "a Archiwum Logów okresu go nie ma: odtworzenie liczy innym Wzorcem"
+        f"{name} z {configuration} nie jest Wzorcem taty, więc odtworzenie liczy innym Wzorcem: Wzorzec taty ma SHA-256 "
+        f"{logged.sha256}, a ten {here}; podaj w --konfiguracja folder z kopią Wzorca o skrócie taty"
     )
 
 
@@ -601,7 +576,7 @@ def _workers_limits(record: RunLog, kind: ProcessKind[Any, Any], rebuild: _Rebui
 
 @dataclass
 class _Work:
-    """Katalog roboczy odtworzenia, folder Konfiguracji, Wzorce procesu (``_Sources.placed``), dzień Atrapy i stos zasobów
+    """Katalog roboczy odtworzenia, folder Konfiguracji, Wzorce procesu (``_Sources.templates``), dzień Atrapy i stos zasobów
     (Atrapa) na czas przebiegu."""
 
     directory: Path
@@ -1099,7 +1074,7 @@ def _rebuild(key: common_contract.ProcessKey) -> _Rebuild:
 def _prepared(
     record: RunLog, kind: ProcessKind[Any, Any], rebuilt: _Rebuilt, work: _Work, memory: ForbiddenValues
 ) -> PreparedRun[Any, Any]:
-    """Uruchomienie z Logów ``record`` z plikami odbudowanymi i Wzorcami z Archiwum albo z folderu Konfiguracji, z Kopią wejścia i plikiem
+    """Uruchomienie z Logów ``record`` z plikami odbudowanymi i Wzorcami z folderu Konfiguracji, z Kopią wejścia i plikiem
     metryk w katalogu roboczym w miejscu pliku metryk procesu. Okres Uporządkowania INTERMAX to okres dnia z zegara
     procesu u taty (ADR 0019), więc start podaje okres tylko procesowi z okresem."""
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import gzip
 import itertools
 import json
@@ -35,7 +34,6 @@ from rozliczenia.centrum.report_box import (
     Unreachable,
     archive_url,
 )
-from rozliczenia.centrum.template_archive import ArchivedTemplate, from_queue
 from rozliczenia.client_data import LogsText, Outgoing, logs_text, tool
 from rozliczenia.wall_clock import utc_now
 
@@ -168,7 +166,6 @@ class ArchiveFile:
     description: Outgoing
     name: Outgoing
     text: LogsText
-    templates: tuple[ArchivedTemplate, ...] = ()
 
     @property
     def packed_name(self) -> str:
@@ -321,10 +318,7 @@ def _queue_text(post: Post | LogsPost, *, delivered_parts: int, archived: bool) 
     if archive is not None:
         if type(archive) is not ArchiveFile:
             raise TypeError(f"Plik kolejki bierze tylko plik ArchiveFile z rozliczenia.centrum.outbox, nie {type(archive).__name__}.")
-        templates = _templates_json(archive.templates)
         file = {name: str(value) for name, value in _checked_fields(ArchiveFile, archive).items()}
-        if templates:
-            file["templates"] = templates
     return json.dumps(
         {
             "schema_version": SCHEMA_VERSION,
@@ -362,32 +356,9 @@ def _target_json(target: object) -> dict[str, str | int]:
     return {"kind": name, **_checked_fields(kind, target)}
 
 
-def _templates_json(templates: object) -> list[dict[str, str]]:
-    if type(templates) is not tuple:
-        raise TypeError(f"Plik kolejki bierze Wzorce tylko w krotce, nie {type(templates).__name__}.")
-    entries: list[dict[str, str]] = []
-    for template in templates:
-        if type(template) is not ArchivedTemplate:
-            raise TypeError(
-                f"Plik kolejki bierze tylko Wzorzec ArchivedTemplate z rozliczenia.centrum.template_archive, nie {type(template).__name__}."
-            )
-        name, file, content = template.name, template.file, template.content
-        if type(name) is not Outgoing or type(file) is not Outgoing or type(content) is not bytes:
-            raise TypeError("Wzorzec w pliku kolejki ma nazwy Outgoing i bajty bytes.")
-        entries.append(
-            {"name": str.__str__(name), "file": str.__str__(file), "content": base64.b64encode(content).decode("ascii")}
-        )
-    return entries
-
-
-_COLLECTIONS: Final = frozenset({"templates"})
-
-
 def _checked_fields(kind: type[Target] | type[ArchiveFile], value: object) -> dict[str, str | int]:
     entry: dict[str, str | int] = {}
     for field in fields(kind):
-        if field.name in _COLLECTIONS:
-            continue
         read, check = getattr(value, field.name), _FIELDS.get(str(field.type))
         if check is None or not check(read):
             raise TypeError(f"Pole {kind.__name__}.{field.name} w pliku kolejki ma typ {type(read).__name__}.")
@@ -457,24 +428,13 @@ def _archive_file(entry: object) -> ArchiveFile | None:
         return None
     if not isinstance(entry, dict):
         raise TypeError("plik do Archiwum")
-    templates = entry.get("templates", [])
-    if not isinstance(templates, list):
-        raise TypeError("Wzorce pliku do Archiwum")
     return ArchiveFile(
         tool(_string(entry["tag"])),
         tool(_string(entry["title"])),
         tool(_string(entry["description"])),
         tool(_string(entry["name"])),
         logs_text(_string(entry["text"])),
-        tuple(_queued_template(template) for template in templates),
     )
-
-
-def _queued_template(entry: object) -> ArchivedTemplate:
-    if not isinstance(entry, dict):
-        raise TypeError("Wzorzec pliku do Archiwum")
-    content = base64.b64decode(_string(entry["content"]), validate=True)
-    return from_queue(_string(entry["name"]), _string(entry["file"]), content)
 
 
 @dataclass(frozen=True)
@@ -571,7 +531,7 @@ class InArchive:
 
 @dataclass(frozen=True)
 class ArchiveWaits:
-    logs: bool = True
+    ...
 
 
 @dataclass(frozen=True)
@@ -698,7 +658,7 @@ def _deliver_to_period(
 
 
 def _note(post: Post, step: InArchive | ArchiveWaits) -> str:
-    return _waiting_note(post.archive) if isinstance(step, ArchiveWaits) and step.logs and post.archive is not None else ""
+    return _waiting_note(post.archive) if isinstance(step, ArchiveWaits) and post.archive is not None else ""
 
 
 def _archive_waits(outcome: Delivered | Failure, step: InArchive | ArchiveWaits) -> Delivered | Failure:
@@ -719,34 +679,7 @@ def _deliver_archive(
         return ArchiveWaits()
     if not isinstance(found, Archive):
         return found
-    template_waits = False
-    for template in archive.templates:
-        sent_template = _deliver_template(found, template, box)
-        if isinstance(sent_template, Unreachable | NoKey):
-            return sent_template
-        template_waits = template_waits or isinstance(sent_template, ArchiveWaits)
-    logs = _deliver_logs_file(found, archive, version, box)
-    if isinstance(logs, InArchive) and template_waits:
-        return ArchiveWaits(logs=False)
-    return logs
-
-
-def _deliver_template(
-    found: Archive, template: ArchivedTemplate, box: KeyedBox
-) -> InArchive | ArchiveWaits | Unreachable | NoKey:
-    present = next((asset for asset in found.assets if asset.name == template.name), None)
-    if present is not None and present.uploaded:
-        return InArchive()
-    if present is not None:
-        removed = box.remove(present.id)
-        if isinstance(removed, Refused):
-            return ArchiveWaits()
-        if not isinstance(removed, Removed):
-            return removed
-    sent = box.upload(found.id, template.name, template.file, template.content)
-    if isinstance(sent, Refused | Rejected):
-        return ArchiveWaits()
-    return InArchive() if isinstance(sent, Asset) else sent
+    return _deliver_logs_file(found, archive, version, box)
 
 
 def _deliver_logs_file(

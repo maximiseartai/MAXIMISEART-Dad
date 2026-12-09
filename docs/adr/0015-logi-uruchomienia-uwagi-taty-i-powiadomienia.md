@@ -31,11 +31,16 @@ pliku `logs/dziennik-centrum-do-logow.log` obok dziennika Centrum, a Logi
 zabierają je przy swoim powstaniu, jak dziennik działań taty.
 
 Dopisek 18.11.2026 (decyzja Maksa, [ADR 0025](0025-regula-danych-wysylki-do-skrzynki.md),
-„Wzorce w Archiwum Logów okresu”): pliki procesu w Środowisku Logów mają przy
+„Wzorce zostają na komputerze taty”): pliki procesu w Środowisku Logów mają przy
 Wzorcu z `config/` SHA-256 jego bajtów, Logi procesu, który liczy Listą
 Wykonawców, mają ją ze startu bez adresów (`workers`), a Archiwum Logów okresu ma
 obok plików Logów każdą wersję Wzorca, którą liczyły, raz, jako
 `wzorzec-<SHA-256>.xlsx`, gdy przeszła sprawdzenie reguły danych.
+
+Dopisek 9.12.2026 (decyzja Maksa, [ADR 0025](0025-regula-danych-wysylki-do-skrzynki.md),
+„Wzorce zostają na komputerze taty”): Archiwum Logów okresu nie dostaje już
+Wzorców, tylko pliki Logów. Skrót każdego Wzorca i Lista Wykonawców ze startu
+zostają w Logach, a odtworzenie bierze Wzorzec z kopii Maksa.
 
 Dopisek #845 (część #837): Wycena w efenix z co najmniej jednym zleceniem
 zostawia też dziennik Wyceny w efenix w `logs/dzienniki-wyceny/`, także gdy
@@ -141,10 +146,7 @@ Logach, niż żeby nie stało w żadnych
 Uruchomienia, Kontrola ilości, Uzupełnienie) biegną na wątku Uruchomienia przed
 jego końcem, więc przyjęte zamknięcie Centrum ani Aktualizacja narzędzia ich nie
 przerywa. Dlatego każde tylko czyta i zapisuje lokalnie, bez sieci, w
-milisekundach, poza sprawdzeniem Wzorca, którego wersję praca Centrum widzi
-pierwszy raz albo po nowej wartości pamięci reguły danych
-(`template_archive.TemplateChecks`); to, co idzie do Skrzynki Zgłoszeń, czeka w
-Kolejce wysyłki.
+milisekundach; to, co idzie do Skrzynki Zgłoszeń, czeka w Kolejce wysyłki.
 
 **Dopisek (#2227, 2026-11-20).** Kolejka wysyłki czyta też pliki, które
 zostawiły w niej starsze Wydania (bez Tokenu do Zgłoszeń, bez sieci albo z
