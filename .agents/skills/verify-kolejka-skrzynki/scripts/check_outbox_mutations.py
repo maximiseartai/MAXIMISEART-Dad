@@ -31,19 +31,6 @@ def _explorer(scope: str) -> tuple[str, ...]:
 
 MUTATIONS = (
     Mutation(
-        "Wzorzec, który jest w Archiwum w całości, usunięty i wysłany drugi raz (_deliver_template: present.uploaded)",
-        (
-            Edit(
-                VERIFIED,
-                "    if present is not None and present.uploaded:\n        return InArchive()\n",
-                "    if False:\n        return InArchive()\n",
-            ),
-        ),
-        _explorer("archiwum"),
-        "ponowienie po zgubionej odpowiedzi usuwa cały Wzorzec z Archiwum i wysyła go jeszcze raz",
-        NEW,
-    ),
-    Mutation(
         "nieudany komentarz nowego issue pominięty zamiast końca wysyłki (_comment_all)",
         (
             Edit(

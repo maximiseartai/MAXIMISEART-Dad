@@ -17,7 +17,6 @@ CONSTANTS
     DwaProcesy,
     Diagnoza,
     Archiwum,
-    Wzorzec,
     MaxOdmowArchiwum,
     PusteRepo,
     Postep,
@@ -32,7 +31,6 @@ ASSUME Archiwum => Cel = "okres" /\ Naglowek /\ Czesci = 1 /\ CzesciNowszej = 1
 ASSUME PusteRepo => Archiwum
 ASSUME Postep => Diagnoza /\ Archiwum
 ASSUME StarszaPozniej => Diagnoza /\ Archiwum /\ ~Postep
-ASSUME Wzorzec => Archiwum /\ ~Postep /\ ~StarszaPozniej
 
 W == 1..Wysylek
 Id(w) == IF Diagnoza THEN 1 ELSE w
@@ -79,8 +77,6 @@ VARIABLES
     przez,
     zakolejkowane,
     odrzucone,
-    wzorce,
-    wzCzeka,
     podwojny,
     sieci, zgubione, odmowy, odmowyArchiwum, bledyPliku, wylaczenia,
     krok,
@@ -88,8 +84,8 @@ VARIABLES
 
 dysk == <<plik, tmp>>
 watek == <<pc, draining, again, armed, stopped, nieczytany, bezBlokady, undeleted, rejected, lista, czytane, biez, nr, kom,
-           bezZnacznika, arch, po, odmowaArch, wzCzeka>>
-archiwa == <<archiwum, wydania, podwojny, wzorce>>
+           bezZnacznika, arch, po, odmowaArch>>
+archiwa == <<archiwum, wydania, podwojny>>
 nadawanie == <<nadawca, przez, zakolejkowane, odrzucone>>
 awarie == <<sieci, zgubione, odmowy, odmowyArchiwum, bledyPliku, wylaczenia>>
 opoznienie == <<niewidoczne, zakladanie, pamiec, odczyt, wydanieNiewidoczne, pamiecWydania, falszywe>>
@@ -100,7 +96,7 @@ ZnaneZnaleziska == {}
 Rodzaje == {"issue", "archiwum"}
 
 Kroki == {"spi", "petla", "plik", "szukaj", "czytaj", "zaloz", "komentuj", "dostarczona", "zamiana", "usun", "zwolnij",
-          "decyzja", "archiwum", "wydanie", "wzorzec", "usunplik", "wyslij"}
+          "decyzja", "archiwum", "wydanie", "usunplik", "wyslij"}
 Para == (0..Wysylek) \X (0..Najwiecej)
 Zapisy == {"dopisz", "popraw", "wycofaj"}
 
@@ -108,8 +104,7 @@ TypeOK ==
     /\ plik \in [W -> {"nadejdzie", "przepadl", "czeka", "skomentowany", "oznaczony", "usuniety"}]
     /\ tmp \subseteq W
     /\ issues \in Seq([klucz : {"L", "N", "Z"}, tresc : Seq(Para)])
-    /\ archiwum \in Seq(W) /\ wydania \in Nat /\ podwojny \in BOOLEAN /\ wzorce \in Nat
-    /\ wzCzeka \in [Q -> BOOLEAN]
+    /\ archiwum \in Seq(W) /\ wydania \in Nat /\ podwojny \in BOOLEAN
     /\ arch \in [Q -> {"brak", "jest", "czeka"}] /\ po \in [Q -> {"zaloz", "komentuj", "dostarczona"}]
     /\ odmowaArch \in [Q -> BOOLEAN]
     /\ zyje \in [Q -> {"nie", "tak", "zamkniety"}]
@@ -136,7 +131,7 @@ Init ==
     /\ plik = [w \in W |-> "nadejdzie"]
     /\ tmp = {}
     /\ issues = IF Cel = "znane" THEN <<[klucz |-> "Z", tresc |-> <<<<0, 0>>>>]>> ELSE <<>>
-    /\ archiwum = <<>> /\ wydania = 0 /\ podwojny = FALSE /\ wzorce = 0 /\ wzCzeka = [q \in Q |-> FALSE]
+    /\ archiwum = <<>> /\ wydania = 0 /\ podwojny = FALSE
     /\ arch = [q \in Q |-> "brak"] /\ po = [q \in Q |-> "dostarczona"] /\ odmowaArch = [q \in Q |-> FALSE]
     /\ zyje = [q \in Q |-> "nie"]
     /\ pc = [q \in Q |-> "spi"]
@@ -175,7 +170,7 @@ Ma(i, w, k) == \E j \in 1..Len(issues[i].tresc) :
                  Moj(issues[i].tresc[j], w) /\ issues[i].tresc[j][2] = k /\ Nr(issues[i].tresc[j][1]) >= Nr(w)
 WIssue(w) == \E i \in 1..Len(issues) : \A k \in 1..Liczba(w) : Ma(i, w, k)
 Pliki(w) == {i \in 1..Len(archiwum) : Id(archiwum[i]) = Id(w)}
-WArchiwum(w) == ~MaPlik(w) \/ ((\E i \in Pliki(w) : Nr(archiwum[i]) >= Nr(w)) /\ (Wzorzec => wzorce > 0))
+WArchiwum(w) == ~MaPlik(w) \/ \E i \in Pliki(w) : Nr(archiwum[i]) >= Nr(w)
 Dostarczona(w) == WIssue(w) /\ WArchiwum(w)
 Zastapiona(w) == \E v \in zakolejkowane : Nr(v) > Nr(w) /\ Id(v) = Id(w)
 BezStarszych(w) ==
@@ -273,7 +268,7 @@ Petla(q) ==
             /\ UNCHANGED <<blokada, lista, czytane, nieczytany, bezBlokady, odmowaArch>>
             /\ Idz(q, "decyzja", "_drain: _claimed zastaje przejscie innej kolejki, prosi o nastepne")
     /\ UNCHANGED <<opoznienie, dysk, issues, archiwa, zyje, draining, again, armed, stopped, undeleted, rejected, biez, nr, kom,
-                   bezZnacznika, arch, po, wzCzeka, zamkniecia, nadawanie, awarie, slady>>
+                   bezZnacznika, arch, po, zamkniecia, nadawanie, awarie, slady>>
 
 Nowszy(q, w) == \E v \in czytane[q] : Id(v) = Id(w) /\ Nr(v) > Nr(w)
 NowszyDalej(q, w) == \E v \in Zakres(Tail(lista[q])) \cap czytane[q] : Id(v) = Id(w) /\ Nr(v) > Nr(w)
@@ -339,7 +334,6 @@ Plik(q) ==
                          /\ lista' = dalej
                          /\ UNCHANGED <<czytane, nieczytany, bledyPliku, slady, po>>
                          /\ Idz(q, "szukaj", "_deliver: wysylka z pliku")
-    /\ UNCHANGED <<wzCzeka>>
     /\ UNCHANGED <<opoznienie, dysk, issues, archiwa, zyje, draining, again, armed, undeleted, rejected, nr, kom, bezZnacznika,
                    odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, sieci, zgubione, odmowy,
                    odmowyArchiwum, wylaczenia>>
@@ -388,7 +382,7 @@ Szukaj(q) == \E zna \in OdczytyZapisow :
                   /\ Idz(q, "czytaj", "labelled_issues: jest issue ze znacznikiem tej Uwagi, _settle z reszta czesci")
     /\ UNCHANGED <<niewidoczne, zakladanie, pamiec, wydanieNiewidoczne, pamiecWydania, falszywe>>
     /\ UNCHANGED <<dysk, issues, archiwa, zyje, draining, again, armed, undeleted, rejected, lista, czytane, biez, bezZnacznika,
-                   arch, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, nadawanie, zgubione, odmowy,
+                   arch, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, zgubione, odmowy,
                    odmowyArchiwum, wylaczenia>>
 
 WTresci(i, w, k) == Moj(issues[i].tresc[1], w) /\ issues[i].tresc[1][2] = k
@@ -424,7 +418,7 @@ Czytaj(q) ==
              THEN PoArchiwum(q, "dostarczona", "comments: kazda czesc juz jest w Skrzynce, Delivered")
              ELSE PoArchiwum(q, "komentuj", "comments: brakujace czesci komentarzami, starsza wersja poprawka, _RETIRED")
     /\ UNCHANGED <<opoznienie, dysk, issues, archiwa, zyje, draining, again, armed, undeleted, rejected, lista, czytane, biez, nr, bezZnacznika,
-                   arch, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, nadawanie, zgubione, odmowy,
+                   arch, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, zgubione, odmowy,
                    odmowyArchiwum, bledyPliku, wylaczenia, slady>>
 
 Zaloz(q) ==
@@ -474,7 +468,7 @@ Zaloz(q) ==
           /\ odmowy' = odmowy + 1 /\ odrzucone' = odrzucone \cup {w}
           /\ Odrzuc(q, w, "open_issue: Rejected, plik zakladania jak przed zapisem, plik czeka do nastepnego startu")
           /\ UNCHANGED <<issues, nr, kom, stopped, nieczytany, sieci, zgubione, slady, bledyPliku, opoznienie>>
-    /\ UNCHANGED <<dysk, archiwa, zyje, draining, again, armed, undeleted, lista, czytane, biez, bezZnacznika, arch, po, odmowaArch, wzCzeka,
+    /\ UNCHANGED <<dysk, archiwa, zyje, draining, again, armed, undeleted, lista, czytane, biez, bezZnacznika, arch, po, odmowaArch,
                    passes, blokada, bezBlokady, zamkniecia, nadawca, przez, zakolejkowane, odmowyArchiwum, wylaczenia>>
 
 Komentuj(q) ==
@@ -507,28 +501,15 @@ Komentuj(q) ==
           /\ odmowy' = odmowy + 1 /\ odrzucone' = odrzucone \cup {w}
           /\ Odrzuc(q, w, zapytanie \o ": Rejected, plik czeka do nastepnego startu")
           /\ UNCHANGED <<issues, kom, stopped, nieczytany, sieci, zgubione>>
-    /\ UNCHANGED <<wzCzeka>>
     /\ UNCHANGED <<opoznienie, dysk, archiwa, zyje, draining, again, armed, undeleted, lista, czytane, biez, nr, bezZnacznika, arch, po,
                    odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawca, przez, zakolejkowane, odmowyArchiwum,
                    bledyPliku, wylaczenia, slady>>
 
-PlikLogow(q, czeka) ==
+CzytajArchiwum(q) ==
     LET w == biez[q]
         moje == Pliki(w)
     IN
-    IF \E i \in moje : Nr(archiwum[i]) >= Nr(w)
-    THEN /\ arch' = Ustaw(arch, q, IF czeka THEN "czeka" ELSE "jest")
-         /\ Idz(q, po[q], IF czeka THEN "archive: plik jest, Wzorzec czeka, ArchiveWaits(logs=False)"
-                                   ELSE "archive: plik jest w tej wersji albo nowszej, InArchive")
-    ELSE IF moje /= {}
-    THEN /\ UNCHANGED arch
-         /\ Idz(q, "usunplik", "archive: plik starszej wersji ustepuje, remove")
-    ELSE /\ UNCHANGED arch
-         /\ Idz(q, "wyslij", "archive: pliku nie ma, upload")
-
-CzytajArchiwum(q) ==
     /\ pc[q] = "archiwum"
-    /\ wzCzeka' = Ustaw(wzCzeka, q, FALSE)
     /\ IF odmowaArch[q]
        THEN /\ UNCHANGED <<sieci, odmowyArchiwum, stopped, nieczytany, bledyPliku>>
             /\ UNCHANGED odczyt
@@ -548,40 +529,17 @@ CzytajArchiwum(q) ==
                /\ IF wydania = 0 \/ (wydanieNiewidoczne /\ ~(zna /\ pamiecWydania))
                   THEN /\ UNCHANGED arch
                        /\ Idz(q, "wydanie", "archive: brak Archiwum okresu na liscie, open_archive")
-                  ELSE IF Wzorzec /\ wzorce = 0
+                  ELSE IF \E i \in moje : Nr(archiwum[i]) >= Nr(w)
+                  THEN /\ arch' = Ustaw(arch, q, "jest")
+                       /\ Idz(q, po[q], "archive: plik jest w tej wersji albo nowszej, InArchive")
+                  ELSE IF moje /= {}
                   THEN /\ UNCHANGED arch
-                       /\ Idz(q, "wzorzec", "archive: Wzorca nie ma w Archiwum, upload Wzorca przed plikiem Logow")
-                  ELSE PlikLogow(q, FALSE)
+                       /\ Idz(q, "usunplik", "archive: plik starszej wersji ustepuje, remove")
+                  ELSE /\ UNCHANGED arch
+                       /\ Idz(q, "wyslij", "archive: pliku nie ma, upload")
     /\ UNCHANGED <<niewidoczne, zakladanie, pamiec, wydanieNiewidoczne, pamiecWydania, falszywe, dysk, issues, archiwa, zyje, draining, again, armed, undeleted, rejected, lista, czytane, biez, nr, kom,
                    bezZnacznika, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, zgubione, odmowy,
                    wylaczenia, slady>>
-
-WyslijWzorzec(q) ==
-    /\ pc[q] = "wzorzec"
-    /\ \/ /\ wzorce = 0
-          /\ wzorce' = 1
-          /\ UNCHANGED <<sieci, zgubione, odmowyArchiwum, stopped, nieczytany, wzCzeka>>
-          /\ PlikLogow(q, FALSE)
-       \/ /\ wzorce > 0
-          /\ wzCzeka' = Ustaw(wzCzeka, q, TRUE)
-          /\ UNCHANGED <<wzorce, sieci, zgubione, odmowyArchiwum, stopped, nieczytany>>
-          /\ PlikLogow(q, TRUE)
-       \/ /\ sieci < MaxBrakSieci
-          /\ sieci' = sieci + 1
-          /\ UNCHANGED <<wzorce, zgubione, odmowyArchiwum, arch, wzCzeka>>
-          /\ Stop(q, "upload Wzorca: Unreachable przed skutkiem, przejscie staje")
-       \/ /\ zgubione < MaxZgubionych /\ wzorce = 0
-          /\ zgubione' = zgubione + 1 /\ wzorce' = 1
-          /\ UNCHANGED <<sieci, odmowyArchiwum, arch, wzCzeka>>
-          /\ Stop(q, "upload Wzorca: Skrzynka przyjmuje Wzorzec, odpowiedz ginie, przejscie staje")
-       \/ /\ odmowyArchiwum < MaxOdmowArchiwum
-          /\ odmowyArchiwum' = odmowyArchiwum + 1
-          /\ wzCzeka' = Ustaw(wzCzeka, q, TRUE)
-          /\ UNCHANGED <<wzorce, sieci, zgubione, stopped, nieczytany>>
-          /\ PlikLogow(q, TRUE)
-    /\ UNCHANGED <<opoznienie, dysk, issues, archiwum, wydania, podwojny, zyje, draining, again, armed, undeleted, rejected,
-                   lista, czytane, biez, nr, kom, bezZnacznika, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia,
-                   nadawanie, odmowy, bledyPliku, wylaczenia, slady>>
 
 OdmowaPustegoRepo(q) ==
     /\ UNCHANGED <<stopped, nieczytany>>
@@ -598,7 +556,7 @@ ZalozArchiwum(q) ==
           /\ wydania' = wydania + 1 /\ wydanieNiewidoczne' = zaListe /\ pamiecWydania' = IF zaListe THEN TRUE ELSE pamiecWydania
           /\ Zapis(q, "archiwum", TRUE)
           /\ UNCHANGED <<sieci, zgubione, odmowyArchiwum, stopped, nieczytany, arch, niewidoczne, pamiec, falszywe>>
-          /\ Idz(q, IF Wzorzec THEN "wzorzec" ELSE "wyslij", "open_archive: Archive bez plikow, upload Wzorca, potem pliku Logow")
+          /\ Idz(q, "wyslij", "open_archive: Archive bez plikow, upload")
        \/ /\ ~Wstrzymane(q, "archiwum") /\ ~PusteRepo /\ wydania > 0
           /\ falszywe' = TRUE
           /\ UNCHANGED <<wydania, sieci, zgubione, odmowyArchiwum, niewidoczne, zakladanie, pamiec, odczyt,
@@ -623,8 +581,8 @@ ZalozArchiwum(q) ==
           /\ odmowyArchiwum' = odmowyArchiwum + 1
           /\ UNCHANGED <<wydania, sieci, zgubione, stopped, nieczytany, opoznienie>>
           /\ Czeka(q, "open_archive: Refused albo Rejected, ArchiveWaits")
-    /\ UNCHANGED <<dysk, issues, archiwum, podwojny, wzorce, zyje, draining, again, armed, undeleted, rejected, lista, czytane, biez, nr, kom,
-                   bezZnacznika, po, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, nadawanie, odmowy, bledyPliku,
+    /\ UNCHANGED <<dysk, issues, archiwum, podwojny, zyje, draining, again, armed, undeleted, rejected, lista, czytane, biez, nr, kom,
+                   bezZnacznika, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, odmowy, bledyPliku,
                    wylaczenia, slady>>
 
 UsunPlik(q) ==
@@ -648,9 +606,8 @@ UsunPlik(q) ==
           /\ odmowyArchiwum' = odmowyArchiwum + 1
           /\ UNCHANGED <<archiwum, podwojny, sieci, zgubione, stopped, nieczytany>>
           /\ Czeka(q, "remove: Refused, ArchiveWaits")
-    /\ UNCHANGED <<wzorce>>
     /\ UNCHANGED <<opoznienie, dysk, issues, wydania, zyje, draining, again, armed, undeleted, rejected, lista, czytane, biez, nr, kom,
-                   bezZnacznika, po, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, nadawanie, odmowy, bledyPliku,
+                   bezZnacznika, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, odmowy, bledyPliku,
                    wylaczenia, slady>>
 
 WyslijPlik(q) ==
@@ -661,9 +618,9 @@ WyslijPlik(q) ==
     /\ pc[q] = "wyslij"
     /\ \/ /\ ~zajety
           /\ archiwum' = wyslany
-          /\ arch' = Ustaw(arch, q, IF wzCzeka[q] THEN "czeka" ELSE "jest")
+          /\ arch' = Ustaw(arch, q, "jest")
           /\ UNCHANGED <<sieci, zgubione, odmowyArchiwum, stopped, nieczytany>>
-          /\ Idz(q, po[q], IF wzCzeka[q] THEN "upload: Asset, Wzorzec czeka, ArchiveWaits(logs=False)" ELSE "upload: Asset, InArchive")
+          /\ Idz(q, po[q], "upload: Asset, InArchive")
        \/ /\ zajety
           /\ UNCHANGED <<archiwum, sieci, zgubione, odmowyArchiwum, stopped, nieczytany>>
           /\ Czeka(q, "upload: Rejected (plik tej nazwy juz jest), ArchiveWaits")
@@ -679,9 +636,8 @@ WyslijPlik(q) ==
           /\ odmowyArchiwum' = odmowyArchiwum + 1
           /\ UNCHANGED <<archiwum, sieci, zgubione, stopped, nieczytany>>
           /\ Czeka(q, "upload: Refused, ArchiveWaits")
-    /\ UNCHANGED <<wzorce>>
     /\ UNCHANGED <<opoznienie, dysk, issues, wydania, podwojny, zyje, draining, again, armed, undeleted, rejected, lista, czytane, biez, nr, kom,
-                   bezZnacznika, po, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, nadawanie, odmowy, bledyPliku,
+                   bezZnacznika, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, odmowy, bledyPliku,
                    wylaczenia, slady>>
 
 Znacznik(q) ==
@@ -705,7 +661,6 @@ Znacznik(q) ==
                /\ UNCHANGED tmp
                /\ IF czeka THEN Idz(q, "plik", "znacznik czesci: write_text pliku .json.tmp rzuca OSError (suppress)")
                   ELSE Idz(q, "usun", "znacznik: write_text pliku .json.tmp rzuca OSError (suppress), _remove")
-    /\ UNCHANGED <<wzCzeka>>
     /\ UNCHANGED <<opoznienie, plik, issues, archiwa, zyje, draining, again, armed, undeleted, rejected, lista, czytane, biez, nr, kom, arch, po,
                    passes, blokada, bezBlokady, zamkniecia, nadawanie, sieci, zgubione, odmowy, odmowyArchiwum,
                    wylaczenia, slady>>
@@ -732,7 +687,7 @@ Zamiana(q) ==
           /\ UNCHANGED <<plik, bledyPliku>>
           /\ Idz(q, dalej, "znacznik: pliku .json.tmp juz nie ma, os.replace rzuca OSError (suppress)")
     /\ UNCHANGED <<opoznienie, issues, archiwa, zyje, draining, again, armed, stopped, nieczytany, undeleted, rejected, lista, czytane, biez, nr,
-                   kom, arch, po, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, nadawanie, sieci, zgubione,
+                   kom, arch, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, sieci, zgubione,
                    odmowy, odmowyArchiwum, wylaczenia, slady>>
 
 Usun(q) ==
@@ -749,7 +704,7 @@ Usun(q) ==
           /\ UNCHANGED plik
           /\ Idz(q, "plik", "_remove: unlink rzuca OSError, plik zostaje, nazwa w _undeleted")
     /\ UNCHANGED <<opoznienie, tmp, issues, archiwa, zyje, draining, again, armed, stopped, nieczytany, rejected, lista, czytane, biez, nr, kom,
-                   arch, po, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, nadawanie, sieci, zgubione, odmowy,
+                   arch, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, sieci, zgubione, odmowy,
                    odmowyArchiwum, wylaczenia, slady>>
 
 Zwolnij(q) ==
@@ -759,7 +714,7 @@ Zwolnij(q) ==
     /\ passes' = Ustaw(passes, Proc(q), "wolny")
     /\ Idz(q, "decyzja", "_drain: koniec _folder_lock, _released")
     /\ UNCHANGED <<opoznienie, dysk, issues, archiwa, zyje, draining, armed, stopped, nieczytany, bezBlokady, undeleted, rejected,
-                   lista, czytane, biez, nr, kom, bezZnacznika, arch, po, odmowaArch, wzCzeka, zamkniecia, nadawanie, awarie, slady>>
+                   lista, czytane, biez, nr, kom, bezZnacznika, arch, po, odmowaArch, zamkniecia, nadawanie, awarie, slady>>
 
 Decyzja(q) ==
     /\ pc[q] = "decyzja"
@@ -773,12 +728,12 @@ Decyzja(q) ==
             /\ Idz(q, "spi", IF stopped[q] \/ nieczytany[q] \/ odmowaArch[q] \/ bezBlokady[q]
                              THEN "_drain: koniec watku, budzenie za RETRY_S" ELSE "_drain: koniec watku")
     /\ UNCHANGED <<opoznienie, dysk, issues, archiwa, zyje, stopped, nieczytany, undeleted, rejected, lista, czytane, biez, nr, kom, bezZnacznika,
-                   arch, po, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, nadawanie, awarie, slady>>
+                   arch, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, awarie, slady>>
 
 Watek(q) ==
     /\ zyje[q] /= "nie"
     /\ \/ Petla(q) \/ Plik(q) \/ Szukaj(q) \/ Czytaj(q) \/ Zaloz(q) \/ Komentuj(q)
-       \/ CzytajArchiwum(q) \/ ZalozArchiwum(q) \/ WyslijWzorzec(q) \/ UsunPlik(q) \/ WyslijPlik(q)
+       \/ CzytajArchiwum(q) \/ ZalozArchiwum(q) \/ UsunPlik(q) \/ WyslijPlik(q)
        \/ Znacznik(q) \/ Zamiana(q) \/ Usun(q) \/ Zwolnij(q) \/ Decyzja(q)
 
 Budzenie(q) ==
@@ -788,7 +743,7 @@ Budzenie(q) ==
     /\ Budz(q)
     /\ krok' = "_woken po RETRY_S: send_in_background"
     /\ UNCHANGED <<opoznienie, dysk, issues, archiwa, zyje, stopped, nieczytany, undeleted, rejected, lista, czytane, biez, nr, kom, bezZnacznika,
-                   arch, po, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, nadawanie, awarie, slady>>
+                   arch, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia, nadawanie, awarie, slady>>
 
 MaPort == {q \in Q : zyje[q] = "tak"}
 Port == CHOOSE q \in MaPort : \A r \in MaPort : q <= r
@@ -836,7 +791,7 @@ Nadaj(w) ==
           /\ UNCHANGED <<plik, tmp, przez, zakolejkowane, bledyPliku>>
     /\ nadawca[w] /= "czeka" => zyje[przez[w]] /= "nie"
     /\ UNCHANGED <<opoznienie, issues, archiwa, zyje, armed, stopped, nieczytany, undeleted, rejected, lista, czytane, biez, nr, kom, bezZnacznika,
-                   arch, po, odmowaArch, wzCzeka, passes, blokada, bezBlokady, zamkniecia, odrzucone, sieci, zgubione, odmowy,
+                   arch, po, odmowaArch, passes, blokada, bezBlokady, zamkniecia, odrzucone, sieci, zgubione, odmowy,
                    odmowyArchiwum, wylaczenia, slady>>
 
 Zabij(S) ==
@@ -857,7 +812,6 @@ Zabij(S) ==
     /\ arch' = [q \in Q |-> IF q \in S THEN "brak" ELSE arch[q]]
     /\ po' = [q \in Q |-> IF q \in S THEN "dostarczona" ELSE po[q]]
     /\ odmowaArch' = [q \in Q |-> IF q \in S THEN FALSE ELSE odmowaArch[q]]
-    /\ wzCzeka' = [q \in Q |-> IF q \in S THEN FALSE ELSE wzCzeka[q]]
     /\ passes' = [p \in Procesy |-> IF \E q \in S : Proc(q) = p THEN "wolny" ELSE passes[p]]
     /\ blokada' = IF blokada \in S THEN 0 ELSE blokada
     /\ UNCHANGED <<pamiec, pamiecWydania>>
@@ -885,7 +839,7 @@ Start(q) ==
     /\ pc' = Ustaw(pc, q, "petla")
     /\ krok' = "Centrum startuje: Outbox.resume usuwa *.tmp, send_in_background"
     /\ UNCHANGED <<niewidoczne, zakladanie, pamiec, pamiecWydania, wydanieNiewidoczne, falszywe, plik, issues, archiwa, again, armed, stopped, nieczytany, bezBlokady, undeleted, rejected, lista, czytane, biez,
-                   nr, kom, bezZnacznika, arch, po, odmowaArch, wzCzeka, passes, blokada, zamkniecia, nadawanie, awarie, slady>>
+                   nr, kom, bezZnacznika, arch, po, odmowaArch, passes, blokada, zamkniecia, nadawanie, awarie, slady>>
 
 Zamknij(q) ==
     /\ DwaProcesy
