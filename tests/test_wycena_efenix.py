@@ -91,6 +91,7 @@ from rozliczenia.run_context import RunContext
 
 from atrapy.atrapa_efenix import (
     CHANGE_STATUS,
+    EFENIX_EMMETT_RELOAD_MS,
     LIST_PAGE,
     LIST_SCRIPT,
     LOAD_EMMETT,
@@ -2819,6 +2820,61 @@ def test_przeladowanie_strony_przed_odczytem_odpowiedzi_zaladuj_do_zlecenia_konc
         "9802": ({"010": 1, "012": 1}, date(2026, 9, 2), 1),
     }
     assert _marked(source) == [18, 19]
+
+
+def _after(seconds: float) -> Callable[[Route], None]:
+    def answer(route: Route) -> None:
+        time.sleep(seconds)
+        route.continue_()
+
+    return answer
+
+
+def _as_is(_page: Page) -> Callable[[Efenix], Efenix]:
+    return lambda efenix: efenix
+
+
+@pytest.mark.parametrize(
+    ("mode", "reload_ms", "prepare"),
+    [
+        pytest.param(PricingMode.FILL, 5_000, _as_is, id="przeladowanie-po-czasie-okna"),
+        pytest.param(PricingMode.FILL, 600_000, _as_is, id="bez-przeladowania"),
+        pytest.param(PricingMode.FILL, EFENIX_EMMETT_RELOAD_MS, _answering(LOAD_EMMETT, _after(2.4)), id="odpowiedz-tuz-przed-czasem-okna"),
+        pytest.param(PricingMode.FORWARD, 5_000, _as_is, id="z-przekazaniem-przeladowanie-po-czasie-okna"),
+        pytest.param(PricingMode.FORWARD, 600_000, _as_is, id="z-przekazaniem-bez-przeladowania"),
+    ],
+)
+def test_zapis_w_efenix_bez_przeladowania_strony_w_czasie_okna_konczy_wycene_jak_jeden_przebieg_z_jedna_wycena_emmetta(
+    tmp_path: Path, page: Page, mode: PricingMode, reload_ms: int, prepare: Callable[[Page], Callable[[Efenix], Efenix]]
+) -> None:
+    order = Order("#9741", cells={"O": 1}, amount=_au({"012": 1}), emmett={"012": 1})
+    source = write_collective_file(tmp_path, [order])
+    with atrapa_efenix([replace(order.in_efenix("974"), execution_date=DAY)], emmett_reload_ms=reload_ms) as atrapa:
+        outcome = _run(source, page, atrapa.url, timeout_ms=3_000, window=prepare(page), mode=mode)
+        pricing = _pricing(atrapa)
+        requests = atrapa.status_requests()
+
+    forwarded = mode is PricingMode.FORWARD
+    figures = _figures_of(1, 0, forwarded=1) if forwarded else _figures_of(1, 1)
+    assert (outcome.result, _figures(outcome), _errors(outcome)) == ("OK", figures, []), _ending(outcome)
+    assert (pricing, requests) == ({"9741": ({"012": 1}, DAY, 1)}, [("POST", "Do akceptacji")] if forwarded else [])
+    assert _address_fills(source) == {18: FORWARDED_RGB if forwarded else READY_RGB}
+
+
+def test_odmowa_zaladuj_do_zlecenia_bez_przeladowania_strony_w_czasie_okna_zatrzymuje_wycene_bez_ilosci_i_znacznika(
+    tmp_path: Path, page: Page
+) -> None:
+    order = Order("#9751", cells={"O": 1}, amount=_au({"012": 1}), emmett={"012": 1})
+    source = write_collective_file(tmp_path, [order])
+    in_efenix = replace(order.in_efenix("975"), execution_date=DAY, emmett_refusal=EmmettRefusal.NOK)
+    with atrapa_efenix([in_efenix], emmett_reload_ms=600_000) as atrapa:
+        stopped = _run(source, page, atrapa.url, timeout_ms=3_000)
+        pricing = _pricing(atrapa)
+
+    assert isinstance(stopped.ending, Stop) and isinstance(stopped.ending.facts, PricingStopped), _ending(stopped)
+    facts = stopped.ending.facts
+    assert (_stop(stopped), facts.part, facts.cause) == ("EFENIX_OKNO_ZATRZYMANE", PagePart.EMMETT, OtherShape(Shape.EMMETT_NOT_LOADED))
+    assert (pricing, _address_fills(source)) == ({"9751": ({}, DAY, 0)}, {18: None})
 
 
 @pytest.mark.parametrize(
