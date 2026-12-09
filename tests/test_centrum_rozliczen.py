@@ -9338,14 +9338,32 @@ def test_wysylka_czyta_wyslane_od_nowa_gdy_ostatni_odczyt_zaczal_sie_piec_minut_
 @dataclass
 class SmtpBezOdpowiedziPoPrzyjeciu(FakeMailbox):
     failure: InboxUnreachable | MailRefused = InboxUnreachable("TimeoutError")
+    filed_after_failure: int | None = None
     answered: bool = False
 
     def send_attachment(self, mail: AttachmentMail, at: datetime) -> MailSent | PasswordRejected | InboxUnreachable | MailRefused:
-        outcome = super().send_attachment(mail, at)
         if self.answered:
-            return outcome
+            return super().send_attachment(mail, at)
         self.answered = True
+        self.mailed.append((mail, at))
+        accepted = SentAttachment(mail.name, frozenset(mail.recipients), at, by_centrum=True)
+        if self.filed_after_failure is not None:
+            self.filing.append((self.filed_after_failure, accepted))
+        elif isinstance(self.attachments, list):
+            self.attachments.append(accepted)
         return self.failure
+
+
+def _ponowienie_od_razu(app: Wysylka) -> None:
+    pass
+
+
+def _ponowienie_po_mailu_innego_pliku(app: Wysylka) -> None:
+    assert app.send("Daria Nieaktywna")["sent_now"] is True
+
+
+def _ponowienie_po_odswiezeniu_strony(app: Wysylka) -> None:
+    app.view()
 
 
 @pytest.mark.parametrize(
@@ -9355,19 +9373,55 @@ class SmtpBezOdpowiedziPoPrzyjeciu(FakeMailbox):
         pytest.param(MailRefused("SMTPDataError"), id="odmowa-po-tresci-maila"),
     ],
 )
+@pytest.mark.parametrize(
+    ("filed_after_failure", "between"),
+    [
+        pytest.param(None, _ponowienie_od_razu, id="gmail-kladzie-od-razu"),
+        pytest.param(1, _ponowienie_po_mailu_innego_pliku, id="gmail-kladzie-po-odczycie-maila-innego-pliku"),
+        pytest.param(1, _ponowienie_po_odswiezeniu_strony, id="gmail-kladzie-po-odczycie-strony"),
+    ],
+)
 def test_ponowienie_po_porazce_smtp_czyta_wyslane_od_nowa_i_nie_wysyla_drugi_raz_maila_ktory_gmail_przyjal(
-    tmp_path: Path, failure: InboxUnreachable | MailRefused
+    tmp_path: Path, failure: InboxUnreachable | MailRefused, filed_after_failure: int | None, between: Callable[[Wysylka], None]
 ) -> None:
-    box = SmtpBezOdpowiedziPoPrzyjeciu(failure=failure)
+    box = SmtpBezOdpowiedziPoPrzyjeciu(failure=failure, filed_after_failure=filed_after_failure)
     app = wysylka_centrum(tmp_path, box)
     app.view()
 
     first = app.send("Anna Łącka")
+    between(app)
     again = app.send("Anna Łącka")
 
     assert (first["sent_now"], first["row"]["state"]["state"]) == (False, "not_sent")
     assert (again["sent_now"], again["row"]["state"]["state"]) == (False, "sent")
-    assert len(box.mailed) == 1
+    assert [mail.name for mail, _ in box.mailed].count(f"Rozliczenie {WYSYLKA_OKRES} - Anna Łącka.xlsx") == 1
+
+
+@dataclass
+class SmtpZWyjatkiemPoPrzyjeciu(FakeMailbox):
+    raised: bool = False
+
+    def send_attachment(self, mail: AttachmentMail, at: datetime) -> MailSent | PasswordRejected | InboxUnreachable | MailRefused:
+        if self.raised:
+            return super().send_attachment(mail, at)
+        self.raised = True
+        self.mailed.append((mail, at))
+        self.filing.append((1, SentAttachment(mail.name, frozenset(mail.recipients), at, by_centrum=True)))
+        raise RuntimeError("SMTP bez odpowiedzi w porcie")
+
+
+def test_wyjatek_wysylki_smtp_wylacza_pamietany_odczyt_jak_porazka_i_ponowienie_nie_wysyla_drugi_raz(tmp_path: Path) -> None:
+    box = SmtpZWyjatkiemPoPrzyjeciu()
+    app = wysylka_centrum(tmp_path, box)
+    app.view()
+
+    failed = app.client.post(f"/api/settlement-mailing/{WYSYLKA_OKRES}/send", json={"worker": "Anna Łącka", "resend": False})
+    other = app.send("Daria Nieaktywna")
+    again = app.send("Anna Łącka")
+
+    assert failed.status_code == 500
+    assert (other["sent_now"], again["sent_now"], again["row"]["state"]["state"]) == (True, False, "sent")
+    assert [mail.name for mail, _ in box.mailed].count(f"Rozliczenie {WYSYLKA_OKRES} - Anna Łącka.xlsx") == 1
 
 
 def test_strona_wysylki_bez_pliku_dostepu_do_skrzynki_nie_pisze_do_dziennika_centrum(tmp_path: Path) -> None:

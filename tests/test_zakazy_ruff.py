@@ -136,7 +136,7 @@ SAMPLES: dict[str, tuple[Path, tuple[str, ...], str]] = {
         ("rozliczenia", "centrum"),
         "rozliczenia.centrum.template_archive.from_queue",
     ),
-    "from rozliczenia.centrum.settlement_mailing import _SentRead\nodczyt = _SentRead(wtorek, 0.0, 0, ())": (
+    "from rozliczenia.centrum.settlement_mailing import _SentRead\nodczyt = _SentRead(wtorek, 0.0, ())": (
         SRC_CONFIG,
         ("rozliczenia", "centrum"),
         "rozliczenia.centrum.settlement_mailing._SentRead",
