@@ -30,8 +30,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import gzip
-import io
-import zipfile
 
 from rozliczenia.centrum.report_box import (
     Archive,
@@ -136,7 +134,7 @@ class Issues:
 @dataclass
 class ArchivedFile:
     """Plik w Archiwum okresu: identyfikator, nazwa, etykieta i bajty, jak je wysłało Centrum: plik Logów spakowany
-    gzipem (``.gz``) albo Wzorzec (skoroszyt ``.xlsx``, sam pakiet zip)."""
+    gzipem (``.gz``)."""
 
     id: int
     name: str
@@ -151,13 +149,9 @@ class ArchivedFile:
 
     @property
     def text(self) -> str:
-        """Plik jako tekst UTF-8: plik Logów rozpakowany (``unpacked``), a Wzorzec jako tekst każdej części pakietu po
-        kolei, więc test wycieku widzi każdą wartość, którą Wzorzec niesie do Skrzynki."""
+        """Plik Logów rozpakowany (``unpacked``) jako tekst UTF-8, jak go czyta test wycieku."""
 
-        if self.name.endswith(".gz"):
-            return self.unpacked.decode("utf-8")
-        with zipfile.ZipFile(io.BytesIO(self.data)) as package:
-            return "\n".join(package.read(name).decode("utf-8", "replace") for name in package.namelist())
+        return self.unpacked.decode("utf-8")
 
 
 @dataclass

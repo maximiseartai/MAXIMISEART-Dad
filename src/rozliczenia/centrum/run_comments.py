@@ -39,7 +39,6 @@ from rozliczenia.centrum.run_logs_guard import guard_logs, guard_text
 from rozliczenia.centrum.settings.files import Unreadable
 from rozliczenia.centrum.settings.reads import SettingsSnapshot
 from rozliczenia.centrum.runs import EndedRun
-from rozliczenia.centrum.template_archive import ArchivedTemplate, TemplateChecks, TemplateRefused
 from rozliczenia.centrum.tool_freshness import CommitSource
 from rozliczenia.centrum.tool_update import Release
 from rozliczenia.centrum.work import CentrumWork
@@ -75,12 +74,6 @@ class LeftBehindClosed:
     pass
 
 
-@dataclass(frozen=True)
-class MadeLogs:
-    record: RunLog
-    templates: tuple[ArchivedTemplate, ...]
-
-
 class RecordMaker:
     def __init__(
         self,
@@ -90,7 +83,6 @@ class RecordMaker:
         files: ProcessFiles,
         templates: ProcessTemplates,
         dad_files: DadFiles,
-        checks: TemplateChecks,
         cloud_files: CloudFiles,
         dad_actions: DadActionJournal,
         centrum_log: CentrumLog,
@@ -100,26 +92,21 @@ class RecordMaker:
         self._files = files
         self._templates = templates
         self._dad_files = dad_files
-        self._checks = checks
         self._cloud = cloud_files
         self._dad_actions = dad_actions
         self._centrum_log = centrum_log
 
-    def of(self, run: EndedRun) -> MadeLogs:
-        read = self._read_templates(run.info.process)
-        environment = self._environment(run.info.process, run.info.period, run.settings.snapshot, read)
-        record = logs_of(
+    def of(self, run: EndedRun) -> RunLog:
+        environment = self._environment(
+            run.info.process, run.info.period, run.settings.snapshot, self._read_templates(run.info.process)
+        )
+        return logs_of(
             run,
             tool=self._tool(),
             environment=environment,
             dad_actions=self._dad_actions.take(),
             centrum_log=self._centrum_log_lines(),
         )
-        checked = [self._checks.checked(path.name, content) for path, content in read.items()]
-        notes = [found.note for found in checked if isinstance(found, TemplateRefused)]
-        if notes:
-            record = record.model_copy(update={"input_copy_notes": [*record.input_copy_notes, *notes]})
-        return MadeLogs(record, tuple(found for found in checked if isinstance(found, ArchivedTemplate)))
 
     def _read_templates(self, process: common_contract.ProcessKey) -> dict[Path, bytes]:
         read: dict[Path, bytes] = {}
@@ -250,8 +237,7 @@ class RunComments:
             self._step(lambda: self._disk.journal.remove(run_id), where=_AFTER_RUN)
 
     def _own(self, run: EndedRun) -> OwnLogs:
-        made = self._records.of(run)
-        version = OwnLogs(guard_logs(made.record, self._forbidden), made.templates)
+        version = OwnLogs(guard_logs(self._records.of(run), self._forbidden))
         with self._lock:
             self._last = version
         return version
@@ -278,7 +264,7 @@ class RunComments:
             logs = last.logs.with_diagnosis(logged, self._forbidden)
             if logs is None:
                 return
-            version = OwnLogs(logs, last.templates)
+            version = OwnLogs(logs)
             self._keep(version, lambda accepted: None)
             self._last = version
 

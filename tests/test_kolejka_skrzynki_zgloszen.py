@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import datetime, timezone
+import base64
 import gzip
 import hashlib
 import itertools
@@ -39,9 +40,8 @@ from rozliczenia.centrum.outbox import (
     QueueState,
     Rank,
 )
-from rozliczenia.centrum.report_box import COMMENT_LIMIT, Refused, Rejected, Sent, Unreachable, UploadOutcome
+from rozliczenia.centrum.report_box import COMMENT_LIMIT, Refused, Rejected, Sent, Unreachable
 from rozliczenia.centrum.reports import report_target
-from rozliczenia.centrum.template_archive import ASSET_PREFIX, asset_name, from_queue
 from rozliczenia.tool_files import INTERNAL_TEMPLATE
 
 from atrapy.skrzynka import ArchivedFile, BoxArchive, BoxIssue
@@ -1398,31 +1398,45 @@ def test_najdluzszy_komentarz_logow_z_plikiem_zostawia_miejsce_na_dopisek_gdy_ar
     assert len(comment) <= TEXT_LIMIT
 
 
-class RefusingTemplates(FakeReportBox):
-    def upload(self, archive_id: int, name: str, label: str, data: bytes, *, key: str) -> UploadOutcome:
-        if name.startswith(ASSET_PREFIX):
-            return Rejected()
-        return super().upload(archive_id, name, label, data, key=key)
+_TEMPLATE_BYTES: Final = b"PK syntetyczny cennik Wzorca"
 
 
-def test_wzorzec_ktorego_archiwum_nie_przyjelo_czeka_w_kolejce_a_komentarz_logow_idzie_bez_dopisku(tmp_path: Path) -> None:
-    content = b"bajty Wzorca"
-    template = from_queue(asset_name(hashlib.sha256(content).hexdigest()), INTERNAL_TEMPLATE.name, content)
-    logs = logs_with_file(RUN_ID)
-    assert logs.archive is not None
-    queue = Queue(tmp_path, RefusingTemplates())
+@pytest.mark.parametrize(
+    ("delivered_parts", "archive_failure"),
+    [
+        pytest.param(0, None, id="przed-komentarzem"),
+        pytest.param(1, None, id="komentarz-jest-a-wzorzec-czekal"),
+        pytest.param(0, Refused(), id="archiwum-odmawia"),
+    ],
+)
+def test_wzorzec_w_pliku_kolejki_starszego_wydania_odpada_a_logi_ida_bez_niego(
+    delivered_parts: int, archive_failure: Refused | None, tmp_path: Path
+) -> None:
+    """Plik kolejki, który starsze Wydanie zapisało z Wzorcem obok pliku Logów (``archive.templates``, bajty w
+    base64), po aktualizacji niesie do Skrzynki tylko Logi: Wzorzec nie idzie do Archiwum Logów okresu, a plik kolejki
+    przepisany po odmowie Archiwum nie ma już jego bajtów."""
 
-    queue.outbox.post(replace(logs, archive=replace(logs.archive, templates=(template,))))
+    sent = [f"podsumowanie {RUN_ID}\n\n<!-- wysyłka {LOGS.label} {RUN_ID} część 1 wersja {LOGS_VERSION} -->"]
+    issue = BoxIssue(7, LOGS.label, LOGS.title, f"{LOGS.line}\n\nLogi okresu\n", sent[:delivered_parts], [70][:delivered_parts])
+    queue = Queue(tmp_path, FakeReportBox(issues=[issue], archive_failure=archive_failure))
+    queue.directory.mkdir(parents=True)
+    document = json.loads(logs_with_file(RUN_ID).to_json())
+    name = f"wzorzec-{hashlib.sha256(_TEMPLATE_BYTES).hexdigest()}.xlsx"
+    content = base64.b64encode(_TEMPLATE_BYTES).decode("ascii")
+    document["archive"]["templates"] = [{"name": name, "file": INTERNAL_TEMPLATE.name, "content": content}]
+    document["delivered_parts"] = delivered_parts
+    path = queue.directory / f"{LOGS_VERSION}-{LOGS.label}-{RUN_ID[:8]}.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    queue.outbox.resume()
     queue.passed()
 
-    [issue] = queue.box.issues_with(LOGS.label)
-    [comment] = issue.comments
-    assert comment.startswith(f"podsumowanie {RUN_ID}")
-    assert "czeka w Kolejce wysyłki" not in comment
-    [archive] = queue.box.archives
-    assert [asset.name for asset in archive.assets] == [f"{RUN_ID}.json.gz"]
-    [queued] = [json.loads(path.read_text(encoding="utf-8")) for path in queue.directory.glob("*.json")]
-    assert (queued["delivered_parts"], queued["archived"]) == (1, False)
+    assert [comment.startswith(f"podsumowanie {RUN_ID}") for comment in issue.comments] == [True]
+    assert [asset.name for archive in queue.box.archives for asset in archive.assets] == (
+        [] if archive_failure else [f"{RUN_ID}.json.gz"]
+    )
+    assert queue.files() == ([path.name] if archive_failure else [])
+    assert [file for file in queue.directory.glob("*.json") if content in file.read_text(encoding="utf-8")] == []
 
 
 def test_plik_do_archiwum_z_wysylka_w_dwoch_czesciach_to_blad_programu() -> None:

@@ -1,6 +1,6 @@
 {
   "src/rozliczenia/centrum/outbox.py": {
-    "cały plik": "d827e078be8ee984"
+    "cały plik": "502a4f73f2070183"
   },
   "src/rozliczenia/centrum/keyed_box.py": {
     "cały plik": "d7dc4682001d6c28"
@@ -27,7 +27,7 @@
     "_Server": "91047037b068a4cd"
   },
   "src/rozliczenia/centrum/run_comments.py": {
-    "RunComments.diagnosed": "fa80c4589d0e3eb8",
+    "RunComments.diagnosed": "61c1edabe4d26484",
     "RunComments._progress": "2c5b89f8aa20a7e5",
     "RunComments._sent": "efbbccfe7f6da0ed"
   },

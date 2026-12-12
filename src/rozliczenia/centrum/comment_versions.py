@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
     from rozliczenia.centrum.pricing_progress import PricingProgress
     from rozliczenia.centrum.run_logs import LoggedDiagnosis, LoggedMessage, RunLog, StartFacts
-    from rozliczenia.centrum.template_archive import ArchivedTemplate
     from rozliczenia.client_data import ForbiddenValues, Outgoing
 
 LABEL: Final[Label] = "logi-uruchomienia"
@@ -61,7 +60,6 @@ class ProgressVersion(metaclass=WithoutSubclasses, refusal=_NO_VERSION_SUBCLASSE
 @dataclass(frozen=True)
 class OwnLogs(metaclass=WithoutSubclasses, refusal=_NO_VERSION_SUBCLASSES):
     logs: GuardedLogs
-    templates: tuple[ArchivedTemplate, ...] = ()
 
     def __post_init__(self) -> None:
         exact_logs(self.logs)
@@ -219,11 +217,7 @@ def post_of(version: CommentVersion, *, prefix: BoxPrefix | None = None) -> Logs
     match version:
         case ProgressVersion(progress=progress, text=text):
             start, comment, archive = progress.started, exact_text(text).text, None
-        case OwnLogs(logs=logs, templates=templates):
-            checked = exact_logs(logs)
-            start = checked.record.start
-            comment, archive = summary_markdown(checked, prefix=prefix), _archive_file(checked, prefix, templates)
-        case StandInLogs(logs=logs):
+        case OwnLogs(logs=logs) | StandInLogs(logs=logs):
             checked = exact_logs(logs)
             start = checked.record.start
             comment, archive = summary_markdown(checked, prefix=prefix), _archive_file(checked, prefix)
@@ -304,7 +298,7 @@ def _tag(prefix: BoxPrefix | None, period: str) -> Outgoing:
     return tagged(prefix, tool(f"logi-{period}"))
 
 
-def _archive_file(logs: GuardedLogs, prefix: BoxPrefix | None, templates: tuple[ArchivedTemplate, ...] = ()) -> ArchiveFile:
+def _archive_file(logs: GuardedLogs, prefix: BoxPrefix | None) -> ArchiveFile:
     record = logs.record
     period = record.period
     return ArchiveFile(
@@ -312,12 +306,10 @@ def _archive_file(logs: GuardedLogs, prefix: BoxPrefix | None, templates: tuple[
         title=titled(prefix, tool(f"Logi Uruchomień {period}")),
         description=tool(
             f"Pełne Logi Uruchomień okresu {period} z Centrum rozliczeń taty: jeden plik na Uruchomienie, nazwany jak "
-            "plik Logów na komputerze taty i spakowany gzipem, a obok Wzorce taty, którymi liczyły, każda wersja raz "
-            "jako wzorzec-<SHA-256>.xlsx. To nie jest Wydanie narzędzia."
+            "plik Logów na komputerze taty i spakowany gzipem. To nie jest Wydanie narzędzia."
         ),
         name=tool(name_of(record.start)),
         text=logs.text,
-        templates=templates,
     )
 
 

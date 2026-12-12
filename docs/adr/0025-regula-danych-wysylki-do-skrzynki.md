@@ -28,9 +28,12 @@ Wcześniej A i B stały tu jako decyzja Maksa z 5.11.2026, a pierwszy wiersz tyl
 przy widocznym przesunięciu jako decyzja koordynatora.
 Uzupełniona 18.11.2026 (decyzja Maksa o danych taty): Wzorce taty idą do
 Archiwum Logów okresu raz na wersję, a Logi niosą Listę Wykonawców ze startu bez
-adresów (sekcja „Wzorce w Archiwum Logów okresu”). Wzorzec idzie w całości, więc
-zdanie „Treści wyjątków, stawek, pełnych ścieżek i klucza dalej nic nie wysyła”
-nie obejmuje już stawek z wiersza 14 i celu łącza zewnętrznego we Wzorcu.
+adresów. Wzorzec szedł w całości, więc zdanie „Treści wyjątków, stawek, pełnych
+ścieżek i klucza dalej nic nie wysyła” nie obejmowało stawek z wiersza 14 i celu
+łącza zewnętrznego we Wzorcu.
+Zmieniona 9.12.2026 (decyzja Maksa): Wzorce nie wychodzą z komputera taty, Logi
+mają tylko ich SHA-256, a odtworzenie bierze Wzorzec z kopii Maksa (sekcja
+„Wzorce zostają na komputerze taty”). Zdanie o stawkach znów obejmuje Wzorce.
 
 Publiczne repozytorium bez zmian: PR-y, commity, issue i testy nie niosą
 treści wierszy, numerów zleceń ani Wykonawców taty, a testy mają tylko dane
@@ -317,50 +320,33 @@ ją strażnikowi nieznaną tylko w pliku łamiącym 1 albo 2, nie jest defektem,
 daje `FAIL` i nie otwiera reguły od nowa. Defektem zostaje wyciek w pliku, w
 którym oba pewniki zachodzą.
 
-## Wzorce w Archiwum Logów okresu (decyzja Maksa z 18.11.2026)
+## Wzorce zostają na komputerze taty (decyzje Maksa z 18.11.2026 i 9.12.2026)
 
-Odtworzenie Przebiegu rozliczeń i Przygotowania pliku zbiorczego czytało Wzorce i
-Listę Wykonawców z kopii Maksa (`--konfiguracja`), bo Logi miały z Wzorców tylko
-nazwę i rozmiar, a z Listy nic. Wzorzec pliku zbiorczego Maksa i taty mają różny
-rozmiar (1 413 088 B i 1 412 974 B, pomiar Maksa 18.11.2026), więc odtworzenie
-liczyło innym Wzorcem niż Uruchomienie taty.
+Odtworzenie Przebiegu rozliczeń i Przygotowania pliku zbiorczego liczy Wzorcami, a
+Wzorzec pliku zbiorczego Maksa i taty miały różny rozmiar (1 413 088 B i
+1 412 974 B, pomiar Maksa 18.11.2026), więc odtworzenie musi wiedzieć, czy liczy
+Wzorcem taty. Od 18.11.2026 Kolejka wysyłki wysyłała do Archiwum Logów okresu
+każdą wersję Wzorca raz, jako `wzorzec-<SHA-256>.xlsx`, po sprawdzeniu reguły
+danych całego pakietu. Wzorzec rozliczenia pracownika niesie jednak cennik taty, a
+do odtworzenia wystarczy skrót: Maks ma kopie Wzorców, bo sam kopiuje je tacie.
+Dlatego od 9.12.2026:
 
-- **Każda wersja Wzorca idzie do Archiwum raz.** Logi mają SHA-256 bajtów każdego
-  Wzorca procesu z `config/` (`LoggedFile.sha256`), a Kolejka wysyłki wysyła
-  Wzorzec razem z plikiem Logów do Archiwum ich okresu jako
-  `wzorzec-<SHA-256>.xlsx`, tylko gdy Archiwum nie ma w całości pliku tej nazwy:
-  ta sama nazwa to te same bajty, więc wersji pliku nie ma, a Archiwum każdego
-  okresu ma swoje Wzorce. Odmowa Archiwum zostawia Wzorzec w kolejce jak plik
-  Logów. Plików z OneDrive narzędzie nie haszuje, bo odczyt pliku „tylko online”
-  go pobiera.
-- **Wzorzec wychodzi tylko przez sprawdzenie reguły danych**
-  (`template_archive`). Skoroszytu nie da się zamaskować jak tekstu, więc każdy
-  tekst i każda wartość atrybutu każdej części XML pakietu (komórki, formuły,
-  teksty wspólne, komentarze, nagłówek i stopka wydruku tak, jak je pokazuje Excel,
-  hiperłącza i ich cele, walidacja danych, nazwy arkuszy, właściwości dokumentu,
-  pamięć łącza zewnętrznego) przechodzi przez strażnika reguły danych, a każda
-  maska albo uwaga to odmowa. Odmowę daje też wartość, która nie jest formułą, pod
-  nagłówkiem zakazanej kolumny (a we Wzorcach z układem Pliku zbiorczego w kolumnach
-  B i I pod wierszem nagłówka), część pakietu spoza znanej listy (obraz, tabela
-  przestawna) i pakiet, którego nie da się odczytać. Bez strażnika idzie tylko cel
-  łącza zewnętrznego, a nieczytana tylko część binarna z ustawieniami drukarki.
-  Tabela postaci z granicami stoi w docstringu modułu. Odrzucony Wzorzec nie idzie,
-  a Logi mają w `input_copy_notes` uwagę z nazwą Wzorca i powodem, bez wartości, bo
-  `technical_notes` pokazuje karta z Logów. Kopie Wzorców Maksa (18.11.2026, tylko
-  odczyt) przechodzą wszystkie trzy. Na Macu Maksa pierwsze sprawdzenie Wzorca
-  pliku zbiorczego trwa 1,9 s, następne tej samej wersji przy tej samej pamięci
-  pracy Centrum 0,5 ms, a po nowej wartości pamięci 0,8 s, bo skan pakietu nie
-  zależy od pamięci, a strażnik tak.
-- **Wzorzec idzie w całości**, ze stawkami z wiersza 14 i celem łącza
-  zewnętrznego (ścieżką skoroszytu, do którego prowadzi), bo odtworzenie potrzebuje
-  tych samych bajtów co u taty.
+- **Wzorzec nie wychodzi.** Do Archiwum Logów okresu idzie tylko plik Logów. Plik
+  Kolejki wysyłki ze starszego Wydania, który niesie Wzorzec obok pliku Logów,
+  wysyła same Logi, a Wzorzec odpada przy odczycie pliku i znika z niego przy
+  pierwszym przepisaniu.
+- **Logi mają SHA-256 bajtów każdego Wzorca procesu** z `config/`
+  (`LoggedFile.sha256`). Plików z OneDrive narzędzie nie haszuje, bo odczyt pliku
+  „tylko online” go pobiera.
 - **Lista Wykonawców ze startu w Logach, bez adresów** (`RunLog.workers`):
   loginy, nazwa i to, czy Wykonawca jest aktywny, w Logach procesu, który nią
   liczy. Adresów Raportów wykonawcy Logi nie mają.
-- **Odtworzenie** bierze Wzorzec z Archiwum (z odnośnikiem pobiera go z tego
-  samego Release, przy pliku z dysku szuka go obok), a Listę Wykonawców z Logów.
-  Wzorzec spoza Archiwum bierze z `--konfiguracja` i porównuje skrót: ten sam to
-  ten sam Wzorzec, a inny to zastrzeżenie, że odtworzenie liczy innym Wzorcem.
+- **Odtworzenie** bierze Wzorzec z `--konfiguracja` (kopie Maksa, domyślnie
+  `config/` głównego checkoutu) i porównuje skrót: ten sam skrót to ten sam
+  Wzorzec, a inny, brak pliku albo brak folderu to zastrzeżenie albo granica z
+  pełnym SHA-256 Wzorca taty, po którym Maks znajdzie właściwą kopię.
+- **Wzorce, które już leżą w Archiwach okresów**, zostają tam, dopóki Maks ich nie
+  usunie: Centrum ich nie rusza.
 
 ## Konsekwencje
 
@@ -467,9 +453,11 @@ nie czyta.
 - **Ponowny odczyt plików taty przy wysyłce, żeby poznać zakazane wartości.**
   Przebieg rozliczeń i Kontrola ilości czytają Plik zbiorczy raz (ADR 0013);
   drugi odczyt Rejestru zleceń trwa sekundy.
+- **Wzorzec w Archiwum Logów okresu po sprawdzeniu reguły danych (18.11.2026,
+  zastąpiony 9.12.2026).** Sprawdzenie nie maskowało Wzorca, tylko go przepuszczało
+  albo odrzucało, więc cennik taty, czyli stawki z wiersza 14, i cel łącza
+  zewnętrznego wychodziły w całości, a odtworzeniu wystarczy skrót, bo Maks ma te
+  same Wzorce.
 - **Wzorzec z maską w miejscu zakazanej wartości (18.11.2026).** Zmieniony plik
   ma inne bajty i inny skrót niż Wzorzec taty, więc odtworzenie nie liczyłoby
   jego Wzorcem.
-- **Wzorzec przy każdych Logach bez pytania Archiwum o nazwę (18.11.2026).**
-  GitHub odrzuca plik o nazwie, która już jest w Release (422), a ten sam Wzorzec
-  szedłby przy każdym Uruchomieniu.

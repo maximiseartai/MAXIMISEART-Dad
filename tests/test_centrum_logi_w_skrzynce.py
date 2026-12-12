@@ -46,7 +46,6 @@ from odtworzenie import (
     stop_cause,
 )
 from rozliczenia.tool_files import REPORT_ENTERING_STATE, WORKER_TEMPLATE
-from rozliczenia.centrum.template_archive import asset_name
 from rozliczenia.centrum.settings.workers import WORKERS_FILE
 from rozliczenia.activity_legend import FixedColumn
 from rozliczenia.activity_legend_file import DEFAULT_ACTIVITY_LEGEND
@@ -252,10 +251,7 @@ def test_pierwsze_uruchomienie_okresu_zaklada_issue_i_archiwum_logow_a_kolejne_d
     assert [archived(centrum, comment) for comment in thread.comments] == [local_logs(centrum, run) for run in runs]
     [archive] = box(centrum).archives
     assert (archive.tag, archive.title) == (ARCHIVE, f"Logi Uruchomień {PERIOD}")
-    template = centrum.configuration.worker_template.read_bytes()
-    once = asset_name(hashlib.sha256(template).hexdigest())
-    assert [asset.name for asset in archive.assets] == [once, *(f"{local_path(centrum, run).name}.gz" for run in runs)]
-    assert box(centrum).templates(ARCHIVE) == {once: template}
+    assert [asset.name for asset in archive.assets] == [f"{local_path(centrum, run).name}.gz" for run in runs]
     assert [issue.comments for issue in foreign] == [[], [], []]
     assert wait_for(lambda: queued_logs(centrum) == [])
 
@@ -278,8 +274,7 @@ def test_pierwsze_uruchomienie_nowego_okresu_zaklada_nowe_archiwum_logow(tmp_pat
     assert wait_for(lambda: queued_logs(centrum) == [])
     [comment] = next(issue for issue in box(centrum).issues_with(LABEL) if issue.title.endswith(later)).comments
     assert archived(centrum, comment, tag=f"logi-{later}") == local_logs(centrum, view["run"]["id"])
-    # Archiwum każdego okresu ma obok pliku Logów swój Wzorzec rozliczenia pracownika.
-    assert [(archive.tag, len(archive.assets)) for archive in box(centrum).archives] == [(ARCHIVE, 2), (f"logi-{later}", 2)]
+    assert [(archive.tag, len(archive.assets)) for archive in box(centrum).archives] == [(ARCHIVE, 1), (f"logi-{later}", 1)]
 
 
 def test_komentarz_ma_podsumowanie_uruchomienia_i_odnosnik_do_pliku_w_archiwum_ktory_rozpakowany_jest_plikiem_logow_bajt_w_bajt_takze_na_windows(
@@ -612,8 +607,7 @@ def test_diagnoza_bez_sieci_jest_w_pliku_logow_a_w_kolejce_zastepuje_logi_bez_ni
     tmp_path: Path,
 ) -> None:
     """Bez sieci Logi z Diagnozą, nowsza wersja wysyłki Logów tego Uruchomienia, zastępują w Kolejce wysyłki Logi bez
-    niej (#846): po powrocie sieci komentarz Uruchomienia powstaje od razu z Diagnozą, bez poprawki, a Wzorzec
-    Uruchomienia idzie z Logami z Diagnozą, bo plik kolejki Logów bez niej znika bez wysyłki."""
+    niej (#846): po powrocie sieci komentarz Uruchomienia powstaje od razu z Diagnozą, bez poprawki."""
 
     centrum = watched_centrum(tmp_path)
     box(centrum).search_failure = Unreachable()
@@ -638,8 +632,6 @@ def test_diagnoza_bez_sieci_jest_w_pliku_logow_a_w_kolejce_zastepuje_logi_bez_ni
     assert (archived(centrum, comment), box(centrum).edited) == (local, [])
     assert box(centrum).sent[0].body == shown["report"]["body"]
     assert wait_for(lambda: queued_logs(centrum) == [])
-    template = centrum.configuration.worker_template.read_bytes()
-    assert box(centrum).templates(ARCHIVE) == {asset_name(hashlib.sha256(template).hexdigest()): template}
 
 
 def test_katalog_logow_bez_prawa_zapisu_nie_zmienia_diagnozy_ani_zgloszenia_a_diagnoza_idzie_do_skrzynki(
@@ -753,65 +745,69 @@ def test_bez_uprawnienia_do_archiwum_komentarz_idzie_z_dopiskiem_a_plik_czeka_be
 
     assert wait_for(lambda: queued_logs(centrum) == [])
     assert box(centrum).archived(ARCHIVE) == {name: local_logs(centrum, run_id)}
-    template = centrum.configuration.worker_template.read_bytes()
-    assert box(centrum).templates(ARCHIVE) == {asset_name(hashlib.sha256(template).hexdigest()): template}
     assert ([len(issue.comments) for issue in threads(box(centrum))], box(centrum).edited) == ([1], [])
     log = centrum.log_path.read_text(encoding="utf-8")
     assert (log.count("przyczyna=odmowa-archiwum"), log.count("nieoczekiwany-wyjatek")) == (1, 0)
 
 
-def test_wzorzec_z_wartoscia_w_kolumnie_adres_nie_idzie_do_archiwum_a_logi_maja_uwage_bez_wartosci(tmp_path: Path) -> None:
-    """Wzorzec rozliczenia pracownika z wartością w kolumnie ``ADRES`` pod wierszem nagłówka (układ Pliku zbiorczego)
-    nie idzie do Archiwum Logów okresu: plik Logów dochodzi sam, a Logi mają w uwagach o Kopii wejścia uwagę z nazwą
-    Wzorca i powodem, bez wartości, i skrót Wzorca, którym odtworzenie sprawdzi Wzorzec z folderu Konfiguracji."""
+def test_nowa_wersja_wzorca_w_okresie_ma_skrot_w_logach_a_do_archiwum_idzie_tylko_plik_logow(tmp_path: Path) -> None:
+    """Wzorzec z cennikiem taty nie wychodzi z jego komputera (ADR 0025): po zmianie Wzorca rozliczenia pracownika w
+    okresie Logi każdego Uruchomienia mają SHA-256 Wzorca, którym liczyło, a Archiwum Logów okresu ma tylko pliki Logów,
+    żadnego Wzorca, ani jego bajtów, ani pliku pod nazwą ze skrótu."""
 
     centrum = watched_centrum(tmp_path)
     path = centrum.configuration.worker_template
+    first = run_to_end(centrum, dry_run=True)["run"]["id"]
     workbook = load_workbook(path)
     sheet = workbook.active
     assert isinstance(sheet, Worksheet)
-    sheet["B18"] = "Syntetyczna Kwiatowa 7"
+    sheet["A1"] = "Syntetyczny cennik po zmianie"
     workbook.save(path)
 
-    run_id = run_to_end(centrum, dry_run=True)["run"]["id"]
+    second = run_to_end(centrum, dry_run=True)["run"]["id"]
 
     assert wait_for(lambda: queued_logs(centrum) == [])
-    logs = json.loads(local_logs(centrum, run_id))
-    note = f"Reguła danych: {WORKER_TEMPLATE.name} nie idzie do Archiwum Logów okresu: wartość w kolumnie ADRES."
-    assert (note in logs["input_copy_notes"], note in logs["technical_notes"]) == (True, False)
-    [file] = [file for file in logs["environment"]["files"] if file["name"] == WORKER_TEMPLATE.name]
-    assert file["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
-    assert (box(centrum).templates(ARCHIVE), list(box(centrum).archived(ARCHIVE))) == ({}, [f"{local_path(centrum, run_id).name}.gz"])
+    hashes = [
+        file["sha256"]
+        for run_id in (first, second)
+        for file in json.loads(local_logs(centrum, run_id))["environment"]["files"]
+        if file["name"] == WORKER_TEMPLATE.name
+    ]
+    assert (len(set(hashes)), hashes[1]) == (2, hashlib.sha256(path.read_bytes()).hexdigest())
+    [archive] = box(centrum).archives
+    assert [asset.name for asset in archive.assets] == [f"{local_path(centrum, run).name}.gz" for run in (first, second)]
+    assert [asset.name for asset in archive.assets if path.read_bytes() in asset.data or any(h in asset.name for h in hashes)] == []
 
 
-def test_wzorzec_otwarty_w_excelu_idzie_do_archiwum_okresu_z_ostatniej_zapisanej_wersji(tmp_path: Path) -> None:
+def test_wzorzec_otwarty_w_excelu_ma_w_logach_skrot_ostatniej_zapisanej_wersji(tmp_path: Path) -> None:
     centrum = watched_centrum(tmp_path)
     template = centrum.configuration.worker_template.read_bytes()
     excel_lock(centrum.configuration.worker_template).write_bytes(b"")
 
-    run_to_end(centrum, dry_run=True)
+    run_id = run_to_end(centrum, dry_run=True)["run"]["id"]
 
-    assert wait_for(lambda: queued_logs(centrum) == [])
-    assert box(centrum).templates(ARCHIVE) == {asset_name(hashlib.sha256(template).hexdigest()): template}
+    [file] = [
+        file for file in json.loads(local_logs(centrum, run_id))["environment"]["files"] if file["name"] == WORKER_TEMPLATE.name
+    ]
+    assert file["sha256"] == hashlib.sha256(template).hexdigest()
 
 
-def test_wzorzec_ktory_juz_jest_w_archiwum_okresu_nie_idzie_drugi_raz(tmp_path: Path) -> None:
-    """Ta sama nazwa Wzorca w Archiwum to te same bajty, więc Wzorzec, który już tam jest (np. z poprzedniej pracy
-    Centrum), zostaje bez zmian, a Kolejka wysyłki dostarcza Logi bez drugiej wysyłki Wzorca, którą GitHub by odrzucił."""
+def test_wzorzec_ktory_juz_lezy_w_archiwum_okresu_zostaje_bez_zmian_obok_nowych_logow(tmp_path: Path) -> None:
+    """Wzorce, które wysłało wcześniejsze Wydanie, zostają w Archiwum Logów okresu: o ich usunięciu decyduje Maks, a
+    Kolejka wysyłki dokłada obok tylko plik Logów."""
 
     centrum = watched_centrum(tmp_path)
     template = centrum.configuration.worker_template.read_bytes()
-    name = asset_name(hashlib.sha256(template).hexdigest())
-    earlier = ArchivedFile(99, name, "z poprzedniej pracy Centrum", template)
+    name = f"wzorzec-{hashlib.sha256(template).hexdigest()}.xlsx"
+    earlier = ArchivedFile(99, name, "z poprzedniego Wydania", template)
     box(centrum).archives.append(BoxArchive(1, ARCHIVE, f"Logi Uruchomień {PERIOD}", "Archiwum", [earlier]))
 
     run_id = run_to_end(centrum, dry_run=True)["run"]["id"]
 
     assert wait_for(lambda: queued_logs(centrum) == [])
     [archive] = box(centrum).archives
-    assert [asset.name for asset in archive.assets] == [name, f"{local_path(centrum, run_id).name}.gz"]
-    assert (archive.assets[0].label, archive.assets[0].data) == ("z poprzedniej pracy Centrum", template)
-    assert "odmowa-archiwum" not in centrum.log_path.read_text(encoding="utf-8")
+    assert archive.assets == [earlier, *[asset for asset in archive.assets if asset.name == f"{local_path(centrum, run_id).name}.gz"]]
+    assert len(archive.assets) == 2
 
 
 # Odtworzenie Uruchomienia z pliku w Archiwum Logów okresu (``tools/odtworz_uruchomienie.py``, #847): Logi powstają
@@ -876,28 +872,24 @@ class _Sending(Protocol):
 
 
 def _archive_file(centrum: _Sending, folder: Path) -> Path:
-    """Plik Logów z Archiwum Logów okresu fałszywej Skrzynki, spakowany gzipem, jak go pobiera Maks, a obok niego Wzorce
-    z tego Archiwum (``wzorzec-<SHA-256>.xlsx``), jak je pobiera narzędzie odtwarzania z odnośnika.
+    """Plik Logów z Archiwum Logów okresu fałszywej Skrzynki, spakowany gzipem, jak go pobiera Maks.
 
     Zatrzymuje Centrum, gdy plik doszedł: wątek kolejki po wysyłce dalej zapisuje plik zapisów skrzynki i znacznik
     części w ``config`` przez pliki ``.tmp``, a kopia albo odczyt folderu Konfiguracji w trakcie tych zapisów pada na
-    wolnym runnerze Windows (``shutil.Error``, #1329). Wzorce idą do Archiwum przed plikiem Logów, więc są tam, gdy on
-    doszedł.
+    wolnym runnerze Windows (``shutil.Error``, #1329).
     """
 
     fake = centrum.surroundings.report_box
     assert fake.wait_until(lambda box: any(_logs_assets(box))), "plik Logów nie doszedł do Archiwum"
     centrum.client.stop()
     [asset] = _logs_assets(fake)
-    for template in [asset for archive in fake.archives for asset in archive.assets if asset.name.startswith("wzorzec-")]:
-        (folder / template.name).write_bytes(template.data)
     path = folder / asset.name
     path.write_bytes(asset.data)
     return path
 
 
 def _logs_assets(box: FakeReportBox) -> list[ArchivedFile]:
-    """Pliki Logów w Archiwach fałszywej Skrzynki, bez Wzorców obok nich."""
+    """Pliki Logów w Archiwach fałszywej Skrzynki."""
 
     return [asset for archive in box.archives for asset in archive.assets if asset.name.endswith(".json.gz")]
 
@@ -1221,16 +1213,16 @@ def test_uporzadkowanie_z_historia_adresu_albo_bez_bazy_odtwarza_sie_zgodnie_bez
 
 
 @pytest.mark.parametrize("process", ["settlement", "preparation"])
-def test_logi_z_archiwum_przebiegu_i_przygotowania_odtwarzaja_sie_zgodnie_bez_folderu_konfiguracji(
+def test_logi_z_archiwum_przebiegu_i_przygotowania_z_kopia_wzorcow_taty_odtwarzaja_sie_zgodnie_bez_zastrzezen(
     tmp_path: Path, shared_logs: Callable[[str], Produced], capsys: pytest.CaptureFixture[str], process: str
 ) -> None:
     """Logi Przebiegu rozliczeń i Przygotowania pliku zbiorczego mają Listę Wykonawców ze startu bez adresów i skrót
-    każdego Wzorca, którym liczyły, a Wzorzec leży obok pliku Logów w Archiwum Logów okresu: odtworzenie biegnie zgodnie
-    bez folderu Konfiguracji, a raport nie ma zastrzeżenia o Wzorcach ani Liście Wykonawców."""
+    każdego Wzorca, którym liczyły: z folderu Konfiguracji z kopią tych samych Wzorców odtworzenie biegnie zgodnie, a
+    raport nie ma zastrzeżenia o Wzorcach ani Liście Wykonawców."""
 
     produced = shared_logs(process) if process in SHARED else PROCESSES[process](tmp_path / "taty")
 
-    code, lines = _replayed(capsys, produced.archived, "--na-tym-drzewie", "--konfiguracja", tmp_path / "nie-ma-konfiguracji")
+    code, lines = _replayed(capsys, produced.archived, "--na-tym-drzewie", *produced.arguments)
 
     assert (code, lines[0]) == (0, "ODTWORZENIE ZGODNE"), lines
     assert [line for line in lines if "Konfiguracji" in line or "Wzor" in line or "Wykonawców" in line] == []
@@ -1246,7 +1238,8 @@ def test_logi_z_archiwum_kazdego_procesu_odtwarzaja_sie_z_tym_samym_wynikiem_i_s
     tymi samymi wynikiem, Komunikatami, podsumowaniem, etapami i śladem (Szablony pracownika, Wpisy INTERMAX z
     wierszami dnia, ślad zleceń efenix z odczytem każdej strony), a pliki, które odtworzenie zapisuje, zostają w jego
     katalogu roboczym, także rekord metryk: historii metryk narzędzia odtworzenie nie dopisuje. Pod „Granice:” stoi
-    tylko to, czego Logi procesu nie niosą: Wzorce przychodzą z Archiwum, a Lista Wykonawców z Logów."""
+    tylko to, czego Logi procesu nie niosą: Wzorce z folderu Konfiguracji mają skrót z Logów, a Lista Wykonawców
+    przychodzi z Logów."""
 
     produced = shared_logs(process) if process in SHARED else PROCESSES[process](tmp_path / "taty")
     record = produced.record
@@ -1435,12 +1428,12 @@ LIMITS = {
         3,
         "NIE DA SIĘ ODTWORZYĆ: Kopia Pliku zbiorczego nie ma jednego arkusza z nagłówkami w wierszu 17",
     ),
-    "bez_folderu_konfiguracji_i_wzorca_obok": (
+    "bez_folderu_konfiguracji": (
         lambda record: None,
         "nie-ma",
         3,
         f"NIE DA SIĘ ODTWORZYĆ: nie ma folderu Konfiguracji ({{tmp}}{os.sep}nie-ma, --konfiguracja), a odtworzenie bierze z "
-        f"niego {_WORKER_TEMPLATE}, których nie ma w Archiwum Logów okresu ani w Logach",
+        f"niego {_WORKER_TEMPLATE} (Wzorzec taty: SHA-256 ",
     ),
     "maska_strazinka_w_kopii": (
         _cell_with_phone,
@@ -1488,10 +1481,10 @@ def test_granica_logow_jest_w_raporcie_a_blokujaca_konczy_odtworzenie_bez_zgodno
     tmp_path: Path, shared_logs: Callable[[str], Produced], capsys: pytest.CaptureFixture[str], case: str
 ) -> None:
     """Czego Logi nie niosą, raport mówi: Urwane Uruchomienie, pusta Kopia wejścia, komórka typu spoza Kopii, Kopia
-    Pliku zbiorczego z nagłówkami poza wierszem 17 i brak folderu Konfiguracji, gdy obok Logów nie ma Wzorca z ich
-    skrótem, kończą odtworzenie bez uruchomienia procesu (kod 3), a maska strażnika w Kopii, Wzorzec z folderu
-    Konfiguracji z innym skrótem niż u taty i Logi bez skrótu Wzorca albo bez Listy Wykonawców stoją pod „Granice:” przy
-    zgodnym odtworzeniu (Logi z dysku taty, obok których nie ma Wzorców z Archiwum)."""
+    Pliku zbiorczego z nagłówkami poza wierszem 17 i brak folderu Konfiguracji kończą odtworzenie bez uruchomienia
+    procesu (kod 3), a maska strażnika w Kopii, Wzorzec z folderu Konfiguracji z innym skrótem niż u taty (z pełnym
+    skrótem Wzorca taty) i Logi bez skrótu Wzorca albo bez Listy Wykonawców stoją pod „Granice:” przy zgodnym
+    odtworzeniu."""
 
     change, folder, expected_code, expected = LIMITS[case]
     produced = shared_logs("settlement")
@@ -1510,7 +1503,7 @@ def test_granica_logow_jest_w_raporcie_a_blokujaca_konczy_odtworzenie_bez_zgodno
         assert [line for line in granice if line.startswith(expected)], granice
     if case == "inny_wzorzec_w_konfiguracji":
         here = hashlib.sha256((configuration / _WORKER_TEMPLATE).read_bytes()).hexdigest()
-        assert any(f"(SHA-256 u taty {'0' * 12}…, tu {here[:12]}…)" in line for line in lines), lines
+        assert any(f"Wzorzec taty ma SHA-256 {'0' * 64}, a ten {here};" in line for line in lines), lines
     elif expected_code == 0:
         assert not any(line.startswith(f"- {_WORKER_TEMPLATE} z ") for line in lines), "ten sam skrót to Wzorzec taty"
 
@@ -1757,17 +1750,18 @@ def test_logi_bez_listy_wykonawcow_z_folderem_bez_niej_raport_nazywa_brakujacy_p
 
 
 def test_odtworzenie_bez_folderu_konfiguracji_mowi_ze_folderu_nie_podano(tmp_path: Path, shared_logs: Callable[[str], Produced]) -> None:
-    """Bez folderu Konfiguracji (narzędzie nie ma domyślnego, gdy główny checkout nie ma ``config/``) i bez folderu z
-    Wzorcami z Archiwum odtworzenie Przebiegu rozliczeń nie biegnie, a granica mówi, że folderu nie podano i czego
-    z niego potrzebuje."""
+    """Bez folderu Konfiguracji (narzędzie nie ma domyślnego, gdy główny checkout nie ma ``config/``) odtworzenie
+    Przebiegu rozliczeń nie biegnie, a granica mówi, że folderu nie podano, i podaje skrót Wzorca taty z Logów, którego
+    kopię trzeba wskazać."""
 
     record = RunLog.model_validate(shared_logs("settlement").record)
+    [file] = [file for file in record.environment.files or () if file.name == _WORKER_TEMPLATE]
 
     report = replay(record, work=tmp_path / "odtworzenie", configuration=None)
 
     assert report.lines(record, "kod")[0] == (
         f"NIE DA SIĘ ODTWORZYĆ: nie ma folderu Konfiguracji (brak, --konfiguracja), a odtworzenie bierze z niego "
-        f"{_WORKER_TEMPLATE}, których nie ma w Archiwum Logów okresu ani w Logach"
+        f"{_WORKER_TEMPLATE} (Wzorzec taty: SHA-256 {file.sha256}), których nie ma w Logach"
     )
 
 
@@ -3796,8 +3790,8 @@ def test_odnosnik_z_komentarza_logow_pobiera_plik_z_archiwum_przez_gh_i_odtwarza
     tmp_path: Path, shared_logs: Callable[[str], Produced], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Odnośnik do pliku w Archiwum Logów okresu z komentarza Logów to ``gh release download`` z tagiem okresu i nazwą
-    pliku w repozytorium Zgłoszeń, a po nim z tego samego Archiwum Wzorzec ze skrótem z Logów; pobrany plik odtwarza się
-    tak jak plik z dysku. Odnośnika spoza GitHuba ani spoza plików GitHub Release narzędzie nie pobiera."""
+    pliku w repozytorium Zgłoszeń, a nic więcej z Archiwum; pobrany plik odtwarza się tak jak plik z dysku z Wzorcami z
+    folderu Konfiguracji. Odnośnika spoza GitHuba ani spoza plików GitHub Release narzędzie nie pobiera."""
 
     produced = shared_logs("settlement")
     name = produced.archived.name
@@ -3812,10 +3806,7 @@ def test_odnosnik_z_komentarza_logow_pobiera_plik_z_archiwum_przez_gh_i_odtwarza
 
     assert (code, lines[0]) == (0, "ODTWORZENIE ZGODNE"), lines
     arguments = [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()]
-    assert [call[:7] for call in arguments] == [
-        ["release", "download", tag, "--repo", REPOSITORY, "--pattern", name],
-        ["release", "download", tag, "--repo", REPOSITORY, "--pattern", _template_asset(produced)],
-    ]
+    assert [call[:7] for call in arguments] == [["release", "download", tag, "--repo", REPOSITORY, "--pattern", name]]
 
 
 def test_odnosnik_z_komentarza_logow_stanowiska_andrzeja_pobiera_plik_z_jego_archiwum_i_odtwarza_go(
@@ -3902,11 +3893,6 @@ def test_logi_i_kontrola_ilosci_obu_stanowisk_z_jednego_okresu_ida_do_osobnych_i
         f"andrzej-{ARCHIVE}": (f"ANDRZEJ Logi Uruchomień {PERIOD}", 1),
     }
     assert checks == [f"ANDRZEJ Kontrola ilości {PERIOD}", f"Kontrola ilości {PERIOD}"]
-
-
-def _template_asset(produced: Produced) -> str:
-    [file] = [file for file in produced.record["environment"]["files"] if file["name"] == _WORKER_TEMPLATE]
-    return asset_name(file["sha256"])
 
 
 def test_gh_bez_pobranego_pliku_daje_blad_a_nie_odtworzenie(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

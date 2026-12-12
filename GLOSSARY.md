@@ -791,7 +791,7 @@ Według Reguły danych Kopia nie ma kolumn `ADRES` i `NUMER UMOWY/ZLECENIA ORANG
 Odcisk to rozmiar i skrót bajtów, z których proces przeczytał plik, i chwila zmiany pliku tuż przed odczytem, więc Maks wie, czy jego kopia pliku jest tą samą wersją.
 Plik ma w Kopii nazwę i nazwy dwóch folderów nad nim, bez pełnej ścieżki: Komunikaty Pliku zbiorczego pokazują oba, a Komunikaty INTERMAX tylko folder pliku.
 Wyglądu komórek (Wyróżnień, formatu liczby, Hiperłączy) Kopia nie ma, bo proces tylko przenosi go do plików, które tworzy.
-Wzorców Kopia nie ma: Logi mają ich skrót, a same Wzorce leżą w Archiwum Logów okresu.
+Wzorców Kopia nie ma: Logi mają tylko ich skrót, bo Wzorce nie wychodzą z komputera taty (ADR 0025).
 _Avoid_: zrzut pliku, kopia pliku taty (to cały plik, a Kopia wejścia ma tylko przeczytane wiersze)
 
 ## Urwane Uruchomienie
@@ -826,7 +826,7 @@ To, co z treści plików taty może wyjść z jego komputera do Skrzynki Zgłosz
 W wolnym tekście telefony są `[telefon]`, a ulice `[ulica]`.
 Numer z zerem z przodu (`NUMER ZL.`, jak pisze go Wykonawca) nie jest telefonem, bo żaden polski telefon tak się nie zaczyna (ADR 0025).
 Przed zapisem Logów i każdą wysyłką strażnik maskuje każdą zakazaną wartość z przeczytanych plików i dopisuje uwagę techniczną z kolumną i miejscem, bez wartości.
-Wzorca nie da się zamaskować, więc idzie do Archiwum Logów okresu w całości albo wcale.
+Wzorzec (z cennikiem taty) nie wychodzi wcale: Logi mają tylko jego skrót.
 Położenie, w którym strażnik zna każdy wiersz Rejestru zleceń, ustala sekcja „Położenie wiersza” tego ADR.
 _Avoid_: reguła prywatności (dawne listy pól każdej wysyłki), anonimizacja
 
@@ -865,7 +865,7 @@ _Avoid_: outbox, bufor
 
 Pełne Logi Uruchomień jednego okresu w Skrzynce Zgłoszeń: GitHub Release z tagiem `logi-<okres>` (ze Stanowiska Andrzeja `andrzej-logi-<okres>`) w prywatnym repozytorium Zgłoszeń, który Centrum zakłada przy pierwszych Logach okresu.
 Każde Uruchomienie ma w nim jeden plik o nazwie pliku Logów z `.gz`, który po rozpakowaniu jest bajt w bajt plikiem Logów z komputera, na którym biegło (taty albo Andrzeja), a w issue Logów okresu jeden komentarz z podsumowaniem i odnośnikiem do tego pliku.
-Obok leży raz każda wersja Wzorca, którym liczyły Uruchomienia okresu, jako `wzorzec-<SHA-256>.xlsx`, gdy przeszła sprawdzenie reguły danych (ADR 0025, „Wzorce w Archiwum Logów okresu”).
+Wzorców w nim nie ma: odtworzenie bierze Wzorzec z kopii Maksa i sprawdza go skrótem z Logów (ADR 0025, „Wzorce zostają na komputerze taty”).
 Diagnoza podmienia plik swojego Uruchomienia.
 Nie jest Wydaniem: leży w innym repozytorium i pod innym tagiem, a Centrum i narzędzie Wydań patrzą tylko na Wydania publicznego repozytorium.
 Gdy Skrzynka odmawia Archiwum, plik czeka w Kolejce wysyłki, a komentarz idzie z dopiskiem, że pełne Logi czekają; pozostałe wysyłki kolejki idą dalej (ADR 0015, dopisek #844).

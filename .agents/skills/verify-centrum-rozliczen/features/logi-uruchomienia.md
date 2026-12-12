@@ -28,10 +28,8 @@ Zgłoszeń (`config/zgloszenia/kolejka/`, like the Kontrola ilości) and go to t
 period's issue labelled `logi-uruchomienia`, which they keep using after Maks
 closes it, one comment per Uruchomienie: a summary ending with the link to its
 full Logi in the Archiwum Logów okresu (#844), the GitHub Release `logi-<period>`
-of the skrzynka's repository, which holds the file under its own name plus `.gz`, and beside it each Wzorzec the
-Uruchomienie computed with, once per version, as `wzorzec-<SHA-256 of its bytes>.xlsx`. A Wzorzec goes up only through
-the data-rule check of every text and attribute of its XML (`template_archive.py`); a refused one (an XML comment or
-processing instruction too) leaves a note in the Logi with its name and reason, and never holds back the Logi file.
+of the skrzynka's repository, which holds the file under its own name plus `.gz` and nothing else: a Wzorzec never
+leaves Dad's computer, and the Logi carry only the SHA-256 of each Wzorzec the Uruchomienie computed with (ADR 0025).
 Each Diagnoza with a new result (features/diagnoza.md) of the last Uruchomienie of this Centrum
 rewrites the file with its `diagnosis`, replaces it in the Archiwum and changes the
 comment of its Uruchomienie, so its file in the Archiwum is always the file; a Diagnoza of
@@ -46,7 +44,7 @@ Printed by `scripts/sub_features.py --feature logi-uruchomienia` from the drive'
 - `logi-szablony`: the Logi name the card's Uruchomienie … and say it was a …; result, ending and Rodzaj Zatrzymania equal the card: …, …, …; the Logi hold the card's … Komunikaty in three parts with their link to Ustawienia, stops before warnings; the summary and the technical notes equal the card; the Logi of the written Przebieg rozliczeń list every Wykonawca in order with his outcome and rows; each Szablon pracownika has its time; the first, paced … ms (harness), took … ms.
 - `logi-kazde-uruchomienie`: each of the … Uruchomienia ended in the Centrum log has its own file of Logi, in the same order; no two files hold the same Uruchomienie.
 - `logi-bez-sladu`: …: Dad reads nothing about the Logi, on the card or in a toast; no file of Logi holds a path in the run root or workbook row content; the files of each process are listed by name only.
-- `logi-w-skrzynce`: the skrzynka has one issue labelled logi-uruchomienia per period with Uruchomienia: …; each comment ends with the link to its full Logi in the Archiwum Logów okresu; each of the … files of Logi is, unpacked, the file in the Archiwum its comment links, byte for byte; each Uruchomienie is one comment, also after a Diagnoza, which changes that comment and its file; each comment is in the issue of its own period and links the Archiwum of that period; the skrzynka has one Archiwum Logów okresu per period with Uruchomienia, one file of Logi per Uruchomienie (…) and besides them only Wzorce named wzorzec-<SHA-256 of their bytes>.xlsx, each name once in its Archiwum: …; each comment starts with the summary of its Uruchomienie; the skrzynka has neither the key nor workbook content; …: Dad reads nothing about the Logi, on the card or in a toast.
+- `logi-w-skrzynce`: the skrzynka has one issue labelled logi-uruchomienia per period with Uruchomienia: …; each comment ends with the link to its full Logi in the Archiwum Logów okresu; each of the … files of Logi is, unpacked, the file in the Archiwum its comment links, byte for byte; each Uruchomienie is one comment, also after a Diagnoza, which changes that comment and its file; each comment is in the issue of its own period and links the Archiwum of that period; the skrzynka has one Archiwum Logów okresu per period with Uruchomienia and in it only one file of Logi per Uruchomienie (…), no Wzorzec; each comment starts with the summary of its Uruchomienie; the skrzynka has neither the key nor workbook content; …: Dad reads nothing about the Logi, on the card or in a toast.
 
 ## How to get to it (user POV)
 

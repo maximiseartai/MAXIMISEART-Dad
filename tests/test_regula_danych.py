@@ -21,7 +21,6 @@ from rozliczenia.client_data import (
     guarded,
     guarded_number,
     logs_text,
-    remembered,
     tool,
 )
 from tests.fixtures.formy_telefonu import CELL_FORMS, PhoneForm
@@ -77,23 +76,6 @@ def test_liczba_z_zakazana_wartoscia_staje_sie_cala_maska_bez_zadnej_cyfry(liczb
     forbidden.remember_value(ForbiddenColumn.ORANGE, 48012)
 
     assert guarded_number(forbidden, liczba, "tekst") == Guarded(tool("[numer Orange]"), (ORANGE_NOTE,))
-
-
-def test_liczba_wartosci_pamieci_rosnie_z_kazda_nowa_wartoscia_a_powtorzona_jej_nie_zmienia() -> None:
-    forbidden = empty_memory()
-    counts = []
-
-    for column, value in (
-        (ForbiddenColumn.ADDRESS, "Syntetyczna Lipowa 5"),
-        (ForbiddenColumn.ADDRESS, "Syntetyczna Lipowa 7"),
-        (ForbiddenColumn.ADDRESS, "Syntetyczna Lipowa 5 m 7"),
-        (ForbiddenColumn.ADDRESS, "Syntetyczna Lipowa 5"),
-        (ForbiddenColumn.ORANGE, "syntetyczna lipowa 5"),
-    ):
-        forbidden.remember_value(column, value)
-        counts.append(remembered(forbidden))
-
-    assert counts == [1, 2, 3, 3, 3]
 
 
 def _kroki_straznika(forbidden: ForbiddenValues, tekst: str) -> int:
