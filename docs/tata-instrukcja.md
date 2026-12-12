@@ -229,7 +229,8 @@ Uwagę do Maksa. Wpisz `Tytuł` i, jeśli chcesz, `Treść`. W `Dotyczy` wybierz
 jednym Uruchomieniu, i zaznacz je na liście ostatnich Uruchomień. Ramka
 `Maks dostanie` pokazuje dokładnie to, co dostanie Maks. Imię z nazwiskiem i
 nazwa ulicy przed numerem domu są w niej `[słowo]`, a nazwy Wykonawców z
-Listy Wykonawców zostają. Kliknij `Wyślij`.
+Listy Wykonawców zostają, chyba że tuż obok stoi inne słowo z wielkiej litery.
+Kliknij `Wyślij`.
 
 Na karcie zakończonego Uruchomienia i przy Uruchomieniach w zakładce
 `Historia` jest ta sama ikona: `Napisz do Maksa o tym Uruchomieniu`. Okno

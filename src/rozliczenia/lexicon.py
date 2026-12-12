@@ -57,6 +57,22 @@ class _Lexicon:
                 if prefix.cross:
                     yield from self._suffixed(rest, (prefix.flag,))
 
+    def forms(self, stem: str) -> Iterator[str]:
+        flags = self.stems.get(stem)
+        if flags is None:
+            return
+        yield stem
+        suffixed = [stem]
+        for suffix in (suffix for suffixes in self.suffixes.values() for suffix in suffixes if suffix.flag in flags):
+            if stem.endswith(suffix.strip) and suffix.condition.search(stem):
+                form = stem[: len(stem) - len(suffix.strip)] + suffix.add
+                suffixed.append(form)
+                yield form
+        for prefix in (prefix for prefixes in self.prefixes.values() for prefix in prefixes if prefix.flag in flags):
+            for form in suffixed:
+                if form.startswith(prefix.strip) and prefix.condition.match(form):
+                    yield prefix.add + form[len(prefix.strip) :]
+
     def _suffixed(self, word: str, prefix_flags: Sequence[str]) -> Iterator[str]:
         for length in range(len(word)):
             for suffix in self.suffixes.get(word[len(word) - length :] if length else "", ()):
@@ -92,6 +108,16 @@ def known_without_polish_letters(word: str) -> bool:
         if candidate != word and known(candidate):
             return True
     return False
+
+
+def plain(word: str) -> str:
+    return word.translate(_PLAIN)
+
+
+@cache
+def declined(stems: frozenset[str]) -> frozenset[str]:
+    words = _lexicon()
+    return frozenset(form for stem in stems for form in words.forms(stem))
 
 
 @lru_cache(maxsize=_WORD_CACHE)

@@ -561,12 +561,22 @@ def test_maska_wolnego_tekstu_nie_zmienia_ilosci_koloru_operatora_wpisu_rodzaju_
 
 FIRST_NAMES = ("Jan", "Anna", "Piotr", "Marek", "Ewa", "Róża", "Kamil", "Zenon")
 SURNAMES = ("Kowalski", "Mazur", "Wilk", "Król", "Zając", "Sikora", "Nowak", "Kowal", "Kowalska-Nowak", "Pstrągowicz")
-TRIGGERS = ("zgłaszający", "Zgłaszająca", "pan", "Pani", "p.", "panem")
+TRIGGER_FORMS = (
+    "zgłaszający", "zgłaszającego", "zgłaszającemu", "zgłaszającym", "zgłaszająca", "zgłaszającej", "zgłaszającą",
+    "zgłaszające", "zgłaszających", "zgłaszającymi", "pan", "pana", "panu", "panem", "panie", "panowie", "panów",
+    "panom", "panami", "panach", "pani", "panią", "pań", "paniom", "paniami", "paniach", "p.",
+)
+TRIGGERS = st.tuples(
+    st.sampled_from(TRIGGER_FORMS), st.booleans(), st.sampled_from((str.lower, str.capitalize, str.upper))
+).map(lambda drawn: drawn[2](drawn[0].translate(str.maketrans("ąćęłńóśźż", "acelnoszz")) if drawn[1] else drawn[0]))
 PERSON_BEFORE = ("", "brak sygnału. ", "klient ", "rozmowa: ", "wymiana routera, ", "Opis: ")
 PERSON_AFTER = ("", " nie otworzył", ", oddzwoni", ".", ")", " - brak klienta")
 PERSON_BETWEEN = st.text(st.characters(exclude_categories=("L", "N", "M", "Cs")), min_size=1, max_size=4)
 NAMES = st.sampled_from(FIRST_NAMES)
-INITIALS = st.sampled_from("JAKMPEZŁ").map(lambda letter: f"{letter}.")
+INITIALS = st.one_of(
+    st.sampled_from("ABCDEFGHIJKLMNOPRSTUWZŁŚŻ").map(lambda letter: f"{letter}."),
+    st.sampled_from("BCDEFGHJKLMNPRSTŁŚŻ"),
+)
 JOINED_NAMES = st.tuples(NAMES, st.one_of(NAMES, st.sampled_from(SURNAMES))).map("/".join)
 
 
@@ -587,6 +597,8 @@ def _person(draw: st.DrawFn, first_names: st.SearchStrategy[str]) -> tuple[str, 
 @example(("Kowalski / Jan nie otworzył", "Jan", "Kowalski"))
 @example(("Kowalski, Jan", "Jan", "Kowalski"))
 @example(("Kowalski J.", "J.", "Kowalski"))
+@example(("Kowalski J nie otworzył", "J", "Kowalski"))
+@example(("Mazur A oddzwoni", "A", "Mazur"))
 @example(("Kowalski\tJan", "Jan", "Kowalski"))
 @example(("Wilk Jan/Anna", "Jan/Anna", "Wilk"))
 def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_komorki_nie_wychodzi(person: tuple[str, str, str]) -> None:
@@ -604,6 +616,8 @@ def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_komorki_nie_wychodzi(pe
 @example(("Wilk\tJan nie otworzył", "Jan", "Wilk"))
 @example(("Kowalska-Nowak/Jan nie otworzyła", "Jan", "Kowalska-Nowak"))
 @example(("klient Jan/Kowalski dzwonił", "Jan", "Kowalski"))
+@example(("J Pstrągowicz", "J", "Pstrągowicz"))
+@example(("Kowalski W dzwonił", "W", "Kowalski"))
 def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_uwagi_taty_nie_wychodzi(person: tuple[str, str, str]) -> None:
     written, first, surname = person
 
@@ -614,13 +628,15 @@ def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_uwagi_taty_nie_wychodzi
 
 @PROPERTY
 @given(
-    st.sampled_from(TRIGGERS),
+    TRIGGERS,
     PERSON_BETWEEN,
     st.one_of(st.sampled_from(SURNAMES), FOREIGN_WORDS.map(str.capitalize)),
     st.sampled_from(PERSON_BEFORE),
     st.sampled_from(PERSON_AFTER),
 )
 @example("zgłaszający", " - ", "Kowalski", "", " oddzwoni")
+@example("zgłaszającym", " ", "Kowalskim", "rozmowa ze ", "")
+@example("zglaszajacego", " ", "Mazura", "", "")
 @example("pani", ", ", "Mazur", "", "")
 def test_nazwisko_po_wyzwalaczu_nie_wychodzi_z_komorki_ani_z_uwagi_taty(
     trigger: str, between: str, surname: str, before: str, after: str

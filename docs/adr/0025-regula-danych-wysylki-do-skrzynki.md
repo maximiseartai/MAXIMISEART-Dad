@@ -383,9 +383,11 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
   - stoi z wielkiej litery w środku zdania albo zaraz po masce;
   - stoi w ciągu słów, które dzielą same znaki bez liter i cyfr (przecinek,
     nawias, ukośnik, tabulator, koniec linii, kropka), a w ciągu są słowa z
-    wielkiej litery, wyzwalacze (`zgłaszający`, `pan`, `pani`, `p.`) i imiona
-    (także imię małą literą, które nie jest zwykłym słowem), i jest w nim imię,
-    inicjał, wyzwalacz albo słowo spoza słownika; słowo z ukośnikiem w środku
+    wielkiej litery, wyzwalacze (każda forma `pan`, `pani` i `zgłaszać` ze
+    słownika, także bez polskich liter, i `p.`) i imiona (także imię małą
+    literą, które nie jest zwykłym słowem), i jest w nim imię, inicjał (wielka
+    litera z kropką albo bez niej; `w`, `z`, `u`, `o`, `i`, `a` bez kropki tylko
+    w środku ciągu), wyzwalacz albo słowo spoza słownika; słowo z ukośnikiem w środku
     to jego części. Nazwisko obok imienia wychodzi więc jako `[słowo]` w każdym
     zapisie (`Kowalski, Jan`, `Kowalski / Jan`, `Kowalski J.`, `Wilk Jan/Anna`,
     `zgłaszający - Kowalski`), a sam wyzwalacz zostaje;
@@ -471,8 +473,9 @@ nazwisko na początku zdania bez imienia, inicjału i wyzwalacza obok
 (`Wilk nie otworzył`), nazwa
 ulicy spoza TERYT zapisana małą literą przed numerem domu, komórka wstawiona do
 Gdzie Komunikatu zwykłym tekstem bez cudzysłowu zamiast części `Cited`, a w Uwadze
-taty samo nazwisko, nazwisko przy imieniu spoza PESEL, imię i nazwisko pisane
-małą literą (`jan kowalski`) i numer sklejony z nazwą ulicy (`Polnej5`).
+taty samo nazwisko, nazwisko przy imieniu spoza PESEL, nazwisko pisane małą
+literą także przy imieniu albo wyzwalaczu (`jan kowalski`, `Jan pstrągowicz`) i
+numer sklejony z nazwą ulicy (`Polnej5`).
 
 ## Konsekwencje
 

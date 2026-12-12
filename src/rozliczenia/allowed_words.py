@@ -3,12 +3,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import lru_cache
 import re
 from typing import Final, final
 
 from . import register_columns
 from .activity_legend import ActivityLegend
-from .lexicon import first_name, known, known_without_polish_letters, street_word
+from .lexicon import declined, first_name, known, known_without_polish_letters, plain, street_word
 from .client_data import MASKS, WORD_MASK, ForbiddenValues, WithoutSubclasses, forbidden_spans, free_text, remembered
 from .message import Cited, Message, quoted
 from .order_kind import OrderKind
@@ -76,12 +77,9 @@ _LOCATIVE: Final = frozenset(
         "ulicy", "ulica", "ulice", "posesji", "budynku", "bloku", "domu", "pod", "nad", "koło", "kolo", "z", "ze", "w",
     }
 )
-_TRIGGERS: Final = frozenset(
-    {
-        "zgłaszający", "zgłaszająca", "zgłaszającego", "zgłaszającej", "zglaszajacy", "zglaszajaca", "pan", "pani",
-        "pana", "panu", "panem", "panią", "panie", "p",
-    }
-)
+_TRIGGER_STEMS: Final = frozenset({"zgłaszać", "pan", "pani", "pana", "panu", "panem", "panie"})
+_TRIGGER_ABBREVIATIONS: Final = frozenset({"p"})
+_ONE_LETTER_WORDS: Final = frozenset("aiouwz")
 _SENTENCE_GAP: Final = re.compile(r"[.!?\n:;]")
 _SENTENCE_WORDS: Final = frozenset({"opis", "uwagi"})
 _QUOTES: Final = "„”\"«»"
@@ -242,23 +240,23 @@ def _masked(vocabulary: CellVocabulary, raw: str, kind: CellKind, *, full: bool)
     text, values = _outside_values(raw, vocabulary.values(raw))
     tokens = _tokens(text)
     spans = [*values, *(vocabulary.read_spans(text, kind) if full else ())]
-    domain = [
-        token.mask or not token.text.strip("/") or any(_overlap(token, span) for span in spans) or (full and vocabulary.reads(token)) for token in tokens
-    ]
+    kept = [token.mask or not token.text.strip("/") or any(_overlap(token, span) for span in spans) for token in tokens]
+    domain = [kept[index] or (full and vocabulary.reads(token)) for index, token in enumerate(tokens)]
     person = [not token.mask and vocabulary.person_word(token) for token in tokens]
     groups = _name_groups(tokens)
     _drop_partial_people(vocabulary, text, tokens, groups, domain, person, full=full)
     named = {
         index
         for group in groups
-        if any(not (domain[index] or person[index]) and _name_signal(text, tokens[index], full=full) for index in group)
+        if any(_signals(text, tokens, group, index, domain, person, full=full) for index in group)
         for index in group
     }
-    masked = [False] * len(tokens)
+    initials = {index for group in groups for index in group if _initial(text, tokens[index], leading=index == group[0])}
+    masked = [not kept[index] and index in named & initials for index in range(len(tokens))]
     for index, token in enumerate(tokens):
         if not (domain[index] or person[index]):
             in_name = index in named or _compound_name(text, token, full=full)
-            in_name = in_name and (not _only_trigger(token) or _initial(text, token))
+            in_name = in_name and (not _only_trigger(token) or _initial(text, token, leading=False))
             masked[index] = in_name or _masks(text, tokens, masked, index, full=full)
     return _rebuilt(text, tokens, masked)
 
@@ -285,11 +283,21 @@ def _parts(token: _Token) -> list[_Token]:
 
 
 def _trigger(token: _Token) -> bool:
-    return any(part.folded in _TRIGGERS for part in _parts(token))
+    return any(_trigger_word(part.folded) for part in _parts(token))
 
 
 def _only_trigger(token: _Token) -> bool:
-    return all(part.folded in _TRIGGERS for part in _parts(token))
+    return all(_trigger_word(part.folded) for part in _parts(token))
+
+
+@lru_cache(maxsize=1)
+def _trigger_words() -> frozenset[str]:
+    words = declined(_TRIGGER_STEMS) | _TRIGGER_ABBREVIATIONS
+    return words | frozenset(plain(word) for word in words)
+
+
+def _trigger_word(folded: str) -> bool:
+    return folded in _trigger_words() or plain(folded) in _trigger_words()
 
 
 def _name_part(token: _Token) -> bool:
@@ -300,8 +308,13 @@ def _first_name_part(part: _Token) -> bool:
     return first_name(part.text) and (part.capital or not known(part.folded))
 
 
-def _initial(text: str, token: _Token) -> bool:
-    return len(token.text.strip("/")) == 1 and token.capital and text.startswith(".", token.end)
+def _initial(text: str, token: _Token, *, leading: bool) -> bool:
+    letter = token.text.strip("/")
+    return (
+        len(letter) == 1
+        and token.capital
+        and (text.startswith(".", token.end) or not leading or letter.casefold() not in _ONE_LETTER_WORDS)
+    )
 
 
 def _drop_partial_people(
@@ -334,13 +347,35 @@ def _drop_partial_people(
 
 def _compound_name(text: str, token: _Token, *, full: bool) -> bool:
     parts = _parts(token)
-    return len(parts) > 1 and any(part.capital for part in parts) and any(_name_signal(text, part, full=full) for part in parts)
+    return (
+        len(parts) > 1
+        and any(part.capital for part in parts)
+        and any(_name_signal(text, part, full=full, leading=part is parts[0]) for part in parts)
+    )
 
 
-def _name_signal(text: str, token: _Token, *, full: bool) -> bool:
+def _signals(
+    text: str,
+    tokens: Sequence[_Token],
+    group: Sequence[int],
+    index: int,
+    domain: Sequence[bool],
+    person: Sequence[bool],
+    *,
+    full: bool,
+) -> bool:
+    leading = index == group[0]
+    if person[index]:
+        return False
+    if domain[index]:
+        return _initial(text, tokens[index], leading=leading)
+    return _name_signal(text, tokens[index], full=full, leading=leading)
+
+
+def _name_signal(text: str, token: _Token, *, full: bool, leading: bool) -> bool:
     return (
         _trigger(token)
-        or _initial(text, token)
+        or _initial(text, token, leading=leading)
         or any(_first_name_part(part) for part in _parts(token))
         or (full and token.capital and not known(token.folded))
     )
