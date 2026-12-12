@@ -76,6 +76,7 @@ ADRESY_KLIENTOW: Final = (
     "ul. Źródlana Próbna 4",
     "os. Syntetyczne Lipy 2",
     "Miastko, ul. Testowa 3",
+    "os. B 2",
 )
 ZNANE_SCHEMATY_ULICY: Final = (
     pytest.param("kabel do Syntetyczna 12 podłączony", "kabel do [ulica] podłączony", id="nazwa-z-adres-i-numer"),
@@ -100,6 +101,8 @@ ZNANE_SCHEMATY_ULICY: Final = (
     pytest.param("ul. Syntetyczna 7 i Testowa 3", "[ulica] i [ulica]", id="dwie-ulice-z-przedrostkiem-i-bez"),
     pytest.param("sygnał Syntetyczna 600123456", "sygnał Syntetyczna [telefon]", id="telefon-po-nazwie-ulicy-to-telefon"),
     pytest.param("awaria na Syntetycznej, brak sygnału", "awaria na Syntetycznej, brak sygnału", id="granica-ulica-bez-numeru"),
+    pytest.param("awaria na Syntetycznej", "awaria na Syntetycznej", id="granica-ulica-na-koncu-tekstu"),
+    pytest.param("rząd B 4 klatka", "rząd B 4 klatka", id="granica-nazwa-bez-slowa-z-trzech-liter"),
     pytest.param("pg Syntetyczna12 piwnica", "pg Syntetyczna12 piwnica", id="granica-numer-sklejony-z-nazwa"),
     pytest.param("Syntetyczna 2x mufa", "Syntetyczna 2x mufa", id="granica-ilosc-z-x"),
     pytest.param("Syntetyczna 7szt patchcord", "Syntetyczna 7szt patchcord", id="granica-numer-z-jednostka"),
