@@ -24,7 +24,8 @@ from rozliczenia import client_data
 from rozliczenia.engine import SettlementInputs, run_settlements
 from rozliczenia.quantity_engine import Component, DeviceList, OrderContent, RuleResult, WithoutRule, evaluate
 from rozliczenia.quantity_rules_file import DEFAULT_QUANTITY_RULES
-from rozliczenia.order_kind import OrderKind
+from rozliczenia.activity_legend_file import DEFAULT_ACTIVITY_LEGEND
+from rozliczenia.order_kind import OrderKind, order_kind
 from rozliczenia.raw_orders import CellFacts, OrderColumns, Placement, RawBlock, RowFacts, plan_day, recognize
 from rozliczenia.run_context import RunContext
 from rozliczenia.same_address import AddressIndex
@@ -435,7 +436,7 @@ def test_telefon_i_ulica_w_dowolnym_miejscu_wolnego_tekstu_sa_zamaskowane_a_resz
     written = data.draw(_mixed_case(sensitive)) if sensitive in STREETS else sensitive
     mask = "[ulica]" if sensitive in STREETS else "[telefon]"
     assume(not after[:1].isalnum() or (closing and not closing.isalnum()))
-    assume(client_data.free_text(before + after) == before + after)
+    assume(client_data.guarded(client_data.empty_memory(), before + after, "własność").text == before + after)
 
     wynik = client_data.guarded(client_data.empty_memory(), f"{before}{opening}{written}{closing}{after}", "własność")
 
@@ -489,3 +490,120 @@ def test_rodzaj_zlecenia_z_urzadzen_zapamietany_jako_adres_zostaje_w_tekscie_a_a
     assert wynik == client_data.Guarded(
         client_data.tool(f"{written}, dalej [adres]; [adres]"), ("Reguła danych: zamaskowano wartość kolumny ADRES w: komórka D7.",)
     )
+
+
+CLIENT_ADDRESS = "ul. Źródlana Łąkowa 7/3"
+HOUSE_NUMBERS = ("5", "21a", "14B/2", "71/3/2", "2,4,6", "8 i 10", "30-34", "21 m 3", "21 lok. 3")
+OPENINGS = ("", " ", ",", "(", "„", ": ", "\n")
+CLOSINGS = ("", " ", ",", ")", "”", ".", "\n")
+_WITHOUT_POLISH_LETTERS = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ")
+
+
+def _client_streets() -> client_data.ForbiddenValues:
+    forbidden = client_data.empty_memory()
+    forbidden.remember_value(client_data.ForbiddenColumn.ADDRESS, CLIENT_ADDRESS)
+    forbidden.remember_value(client_data.ForbiddenColumn.ADDRESS, GUARDED_ADDRESS)
+    return forbidden
+
+
+@st.composite
+def _client_street(draw: st.DrawFn) -> str:
+    words = ["Źródlana", "Łąkowa"] if draw(st.booleans()) else ["Łąkowa"]
+    words[-1] = words[-1][:-1] + draw(st.sampled_from(("a", "ej", "ą", "y")))
+    written = " ".join(draw(_mixed_case(word)) for word in words)
+    return written.translate(_WITHOUT_POLISH_LETTERS) if draw(st.booleans()) else written
+
+
+_MENTION = st.tuples(
+    _client_street(), st.sampled_from(HOUSE_NUMBERS), st.text(FREE_TEXT, max_size=8), st.sampled_from(OPENINGS), st.sampled_from(CLOSINGS)
+)
+
+
+@PROPERTY
+@given(st.lists(_MENTION, min_size=1, max_size=2), st.text(FREE_TEXT, max_size=8))
+def test_ulica_z_adres_z_numerem_domu_w_dowolnym_miejscu_wolnego_tekstu_jest_zamaskowana_a_reszta_tekstu_zostaje(
+    mentions: list[tuple[str, str, str, str, str]], tail: str
+) -> None:
+    written = expected = ""
+    for street, number, before, opening, closing in mentions:
+        assume(not (written + before)[-1:].isalnum() or (opening and not opening[-1].isalnum()))
+        written += f"{before}{opening}{street} {number}{closing}"
+        expected += f"{before}{opening}[ulica]{closing}"
+    assume(not tail[:1].isalnum() or not written[-1:].isalnum())
+    assume(all(not (closing == "" and (later + tail)[:1].isalnum()) for (*_, closing), later in zip(mentions, [m[2] + m[3] for m in mentions[1:]] + [""], strict=True)))
+
+    wynik = client_data.guarded(_client_streets(), written + tail, "własność")
+
+    assert wynik == client_data.Guarded(client_data.tool(expected + tail), ())
+
+
+TEXT_PHONES = tuple((form.value, form.masked) for form in MASKED if isinstance(form.value, str))
+
+
+@PROPERTY
+@given(
+    _client_street(),
+    st.sampled_from(("", *HOUSE_NUMBERS)),
+    st.sampled_from((" ", ", ", " - ", " i ", " m ")),
+    st.sampled_from(TEXT_PHONES),
+    st.text(FREE_TEXT, max_size=8),
+    st.text(FREE_TEXT, max_size=8),
+)
+def test_telefon_po_ulicy_z_adres_z_numerem_domu_albo_bez_niego_jest_zamaskowany_w_calosci(
+    street: str, number: str, separator: str, phone: tuple[str, str], before: str, after: str
+) -> None:
+    written, masked = phone
+    assume(not before[-1:].isalnum() and not after[:1].isalnum())
+    mention = f"{street} {number}" if number else street
+
+    wynik = client_data.guarded(_client_streets(), f"{before}{mention}{separator}{written}{after}", "własność")
+
+    assert wynik.text == f"{before}{'[ulica]' if number else street}{separator}{masked}{after}"
+
+
+@PROPERTY
+@given(st.text(LETTERS, min_size=3, max_size=8), st.sampled_from(HOUSE_NUMBERS), st.sampled_from(("", "Łąkowa", "Źródlana")))
+def test_slowo_spoza_nazwy_ulicy_z_adres_i_nazwa_ulicy_w_dluzszym_slowie_wychodza_z_numerem_bez_zmian(
+    word: str, number: str, glued: str
+) -> None:
+    assume(glued or not re.match(r"(?:z|ź)r(?:o|ó)dlan|(?:l|ł)(?:a|ą)kow", word, re.IGNORECASE))
+    text = f"próba {word}{glued} {number} dalej"
+
+    assert client_data.guarded(_client_streets(), text, "własność").text == text
+
+
+@PROPERTY
+@given(
+    st.lists(
+        st.one_of(
+            st.text(FREE_TEXT, max_size=8),
+            st.tuples(_client_street(), st.sampled_from(HOUSE_NUMBERS)).map(" ".join),
+            st.sampled_from((*PHONES, *STREETS, *client_data.MASKS, GUARDED_ADDRESS, CLIENT_ADDRESS)),
+        ),
+        max_size=6,
+    ),
+    st.sampled_from(("", " ", "\n", ", ")),
+)
+def test_tekst_po_strazniku_przechodzi_go_drugi_raz_bez_zmian(pieces: list[str], separator: str) -> None:
+    forbidden = _client_streets()
+    once = client_data.guarded(forbidden, separator.join(pieces), "własność").text
+
+    assert client_data.guarded(forbidden, once, "własność").text == once
+
+
+@PROPERTY
+@given(st.data(), _COUNTED_COMPONENTS, st.sampled_from(("inst15m", "rt2", "spawpg", "dzielnik1/2", "pz3m")))
+def test_ulica_klienta_w_pamieci_nie_zmienia_regul_ilosci_legendy_ani_rodzaju_zlecenia_po_strazniku(
+    data: st.DataObject, components: list[tuple[int, str]], code: str
+) -> None:
+    devices = data.draw(_written(components))
+    street = data.draw(st.tuples(_client_street(), st.sampled_from(HOUSE_NUMBERS)).map(" ".join))
+    completed = f"{code} {street} {code}"
+    forbidden = _client_streets()
+
+    guarded_devices = client_data.guarded(forbidden, devices, "własność").text
+    guarded_completed = client_data.guarded(forbidden, completed, "własność").text
+
+    assert _rules(guarded_devices) == _rules(devices)
+    assert order_kind(guarded_devices) == order_kind(devices)
+    assert DEFAULT_ACTIVITY_LEGEND.read(guarded_completed, fault=False) == DEFAULT_ACTIVITY_LEGEND.read(completed, fault=False)

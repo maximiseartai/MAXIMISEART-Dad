@@ -34,6 +34,9 @@ adresów. Wzorzec szedł w całości, więc zdanie „Treści wyjątków, stawek
 Zmieniona 9.12.2026 (decyzja Maksa): Wzorce nie wychodzą z komputera taty, Logi
 mają tylko ich SHA-256, a odtworzenie bierze Wzorzec z kopii Maksa (sekcja
 „Wzorce zostają na komputerze taty”). Zdanie o stawkach znów obejmuje Wzorce.
+Uzupełniona 12.12.2026 (decyzja Maksa, #2631): wolny tekst ma maskę tylko znanych
+schematów danych klienta z prawdziwych danych taty, a nowy schemat dochodzi, gdy
+się pojawi (sekcja „Znane schematy danych klienta w wolnym tekście”).
 
 Publiczne repozytorium bez zmian: PR-y, commity, issue i testy nie niosą
 treści wierszy, numerów zleceń ani Wykonawców taty, a testy mają tylko dane
@@ -73,7 +76,9 @@ telefony na okres.
 - **Wolny tekst idzie w całości z maskowaniem**: numer telefonu (komórkowy
   3-3-3, stacjonarny 2-3-2-2, z numerem kierunkowym `+48`, `0048` albo `48`
   albo bez) staje się `[telefon]`, a wzmianka ulicy („ul.”, „os.”, „al.”,
-  „pl.” z nazwą i numerem domu, z lokalem albo bez) `[ulica]`. Cyfry zaraz po
+  „pl.” z nazwą i numerem domu, z lokalem albo bez, i bez przedrostka ulica z
+  wartości `ADRES` z numerem domu, sekcja „Znane schematy danych klienta w
+  wolnym tekście”) `[ulica]`. Cyfry zaraz po
   `#` to `NUMER ZL.`, nie telefon, a 9 cyfr od `0` też nie, bo żaden polski
   numer tak się nie zaczyna, a Wykonawca pisze w raporcie `NUMER ZL.` z zerem
   z przodu. Które formy telefonu strażnik maskuje, a które nie, mówi tabela w
@@ -365,8 +370,8 @@ Dlatego od 9.12.2026:
 - Czas strażnika zależy od długości tekstu, nie od liczby zapamiętanych
   wartości, więc pamięć po Diagnozie całego Rejestru (~31,7 tys. wierszy) nie
   spowalnia wysyłek (pomiar w PR #851).
-- Telefon w formie spoza tabeli niżej i ulica bez „ul.”, „os.”, „al.” ani
-  „pl.” wychodzą bez maskowania.
+- Telefon w formie spoza tabeli niżej i zapis spoza tabeli znanych schematów
+  danych klienta wychodzą bez maskowania.
 
 ## Telefon: formy i znane granice
 
@@ -415,11 +420,82 @@ Rozliczenia wewnętrznego, której wartości reguła danych i tak nie wypuszcza)
 i 1 liczbę z 9 cyframi w arkuszu „komentarze” Rejestru, którego żaden proces
 nie czyta.
 
+## Znane schematy danych klienta w wolnym tekście (decyzja Maksa z 12.12.2026)
+
+Maks (12.12.2026, #2631): maskujemy tylko schematy, które widać w prawdziwych
+danych taty, a schemat, który przecieknie, dopisujemy, gdy się pojawi. Bez listy
+dozwolonych słów i bez słowników imion, nazwisk ani ulic. Uwagi taty nie mają
+osobnej reguły: przechodzą przez tego samego strażnika co każda wysyłka. Wykonawcy
+wychodzą jak dotąd.
+
+Schematy pochodzą z badania wolnego tekstu kopii INTERMAX taty (cała historia),
+Folderów okresu i Skrzynki Zgłoszeń (Logi Uruchomienia i treści issue) na Macu
+Maksa 12.12.2026. Ulica klienta to nazwa ulicy z wartości `ADRES`, którą
+strażnik zna z przeczytanych plików (ta sama pamięć co wartości, sekcja
+„Decyzja”), a nazwę i numer domu z wartości wyznacza reguła Historii adresu
+(`same_address.street`). Imienia ani nazwiska klienta badanie nie znalazło w
+żadnym schemacie: po słowach „Zgłaszający”, „pan”, „pani”, „klient” i „abonent”
+stoi Wykonawca z Listy albo zwykłe słowo, więc reguły osoby nie ma.
+
+Każdy schemat to przypadek tabeli `ZNANE_SCHEMATY_ULICY` w
+`tests/test_regula_danych.py`, z wymyślonymi wartościami:
+
+| Schemat | Przykład | Wynik |
+|---|---|---|
+| nazwa z `ADRES` i numer domu, bez przedrostka, po każdym słowie (przyimek, miasto, koniec zdania) | `próba do Syntetyczna 21` | `próba do [ulica]` |
+| numer do 4 cyfr, z literą, z lokalem po `/` (także kilka), po `m` albo `lok.`, lista po przecinku albo `i`, zakres | `Syntetyczna 71/3/2` | `[ulica]` |
+| ostatnie słowo nazwy z kilku słów, gdy ma co najmniej 5 liter | `na Próbnego 8` | `na [ulica]` |
+| każda wielkość liter, bez polskich liter, w odmianie (temat słowa bez końcówki `iej`, `ej`, `a`, `e`, `i`, `y` albo `u`, gdy zostają co najmniej 4 litery) | `na syntetycznej 21` | `na [ulica]` |
+| z przedrostkiem „ul.”, „os.”, „al.”, „pl.” (jak dotąd, także ulica spoza `ADRES`) | `ul. Syntetyczna 7` | `[ulica]` |
+| telefon po ulicy, z numerem domu albo bez, z przedrostkiem albo bez: maska telefonu idzie przed maskami ulicy, więc cyfry telefonu nie są numerem domu, i jeszcze raz po nich, więc telefon sklejony z numerem domu też | `Syntetyczna 21, 600 123 456` | `[ulica], [telefon]` |
+
+Znane granice, w których zapis wychodzi bez maski (przypadki `granica-…` tej
+tabeli): ulica bez numeru, numer sklejony z nazwą (`Syntetyczna21`), liczba z
+`x` (`3x`) albo z jednostką (`4szt`), liczba z więcej niż 4 cyframi (`12345`),
+ulica, której nie ma w żadnej wartości `ADRES` przeczytanej w tej pracy
+Centrum, nazwa bez słowa z co najmniej 3 literami (`os. B 2`), ostatnie słowo
+nazwy krótsze niż 5 liter i imię albo nazwisko w każdym zapisie. W drugą stronę
+słowo, które jest nazwą ulicy klienta, z liczbą po nim staje się `[ulica]` także
+wtedy, gdy nie jest adresem (`nowa 2` przy kliencie z ulicy Nowej).
+
+Pomiar kodem tej reguły na kopiach taty (Mac Maksa, 12.12.2026) zamaskował każde
+wystąpienie schematów z tabeli, nie zabrał żadnego słowa Wykonawcy, a silnik
+ilości, Legenda czynności, Kolor operatora i rodzaj zlecenia dały ten sam wynik w
+każdym z 31 785 wierszy INTERMAX z datą przed i po strażniku, także z każdą ulicą
+województwa z katalogu TERYT w pamięci.
+
+Nowy schemat dochodzi w dwóch krokach:
+
+1. Przypadek w tabeli `ZNANE_SCHEMATY_ULICY` (dla schematu ulicy) albo w nowej
+   tabeli schematu w `tests/test_regula_danych.py`: kształt zapisu, który
+   przeciekł (rodzaj słów, numeru i znaków między nimi), zapisany od zera
+   wymyślonymi słowami, nazwami i numerami, i jego maska. Z zapisu, który
+   przeciekł, nie przechodzi do repo nic: ani numer domu, ani słowa obok, bo to
+   dalej treść wiersza taty. Test pada.
+2. Reguła w `client_data._free_text` między dwiema maskami telefonu i wiersz
+   tabeli tej sekcji: kształt stały (słowa przed nazwiskiem, zapis numeru) to
+   wyrażenie regularne z maską, a kształt, który zależy od wartości z plików taty
+   (jak ulica z `ADRES`), to dopisek pamięci reguły danych. Telefon jest wtedy
+   już `[telefon]`, więc jego cyfry nie wchodzą do nowego schematu, a druga maska
+   telefonu łapie telefon, który nowa maska odsłoniła. Test przechodzi, a z nim
+   własności, że telefon po schemacie zostaje `[telefon]` i że tekst po
+   strażniku przechodzi go drugi raz bez zmian.
+
+Przegląd: zapis spoza tej tabeli (imię, nazwisko, ulica bez numeru albo spoza
+`ADRES`, nowa pisownia) nie jest defektem tej reguły i nie daje `FAIL`, tylko
+nowy schemat do dopisania według kroków wyżej. Defektem zostaje wyciek zapisu ze
+schematu z tabeli i maska, która zmienia słowa poza nim.
+
 ## Odrzucone warianty
 
 - **Lista dozwolonych pól dla każdego rodzaju wysyłki osobno.** Tak było
   dotąd: cztery listy, których pilnował tylko przegląd, a każda nowa potrzeba
   Maksa dokładała wyjątek w kolejnym ADR.
+- **Lista dozwolonych słów w wolnym tekście (PR #2644, 12.12.2026).** Słowo spoza
+  dziedziny i słownika polskiego stawało się `[słowo]`, a imiona, nazwiska i
+  ulice rozpoznawały słowniki PESEL i TERYT. Maskowała kilka do kilkunastu
+  procent słów opisów technika, a każda runda przeglądu znajdowała nowy zapis
+  osoby; Maks wybrał znane schematy.
 - **Strażnik w Kolejce wysyłki.** Tata nie widziałby w podglądzie tego, co
   naprawdę wychodzi, a plik Logów na dysku i plik w Skrzynce różniłyby się.
 - **Dwa położenia każdego wiersza z wyglądem z aplikacji, wartość z drugiego
