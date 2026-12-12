@@ -167,7 +167,7 @@ def test_uwaga_z_imieniem_i_nazwiskiem_i_ulica_z_numerem_wychodzi_z_maska_slowa_
 ) -> None:
     started = centrum_with_key(tmp_path)
     write_worker_list(started.tool.worker_list)
-    text = {"title": "Dzwonił Zenon Pstrągowicz", "body": "Adrian Testowy był u klienta przy Polnej 5, wymiana routera."}
+    text = {"title": "Dzwonił klient Zenon Pstrągowicz", "body": "Adrian Testowy był u klienta przy Polnej 5, wymiana routera."}
 
     draft = started.client.post("/api/dad-notes/draft", json=text)
     sent = started.client.post("/api/dad-notes", json=text)
@@ -176,7 +176,7 @@ def test_uwaga_z_imieniem_i_nazwiskiem_i_ulica_z_numerem_wychodzi_z_maska_slowa_
     [issue] = dad_note_issues(started)
     assert draft.json() == {"title": issue.title, "body": issue.body, "shown_body": issue.body}
     assert (issue.title, issue.body) == (
-        "Dzwonił [słowo] [słowo]",
+        "Dzwonił klient [słowo] [słowo]",
         f"Adrian Testowy był u klienta przy [słowo] 5, wymiana routera.\n\n{VERSION_LINE}",
     )
 

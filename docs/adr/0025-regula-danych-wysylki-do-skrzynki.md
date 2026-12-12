@@ -382,6 +382,8 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
   - jest imieniem z rejestru PESEL z wielkiej litery, także w odmianie;
   - stoi z wielkiej litery w środku zdania albo zaraz po masce lub wyzwalaczu
     (`zgłaszający`, `pan`, `pani`, `p.`);
+  - stoi w ciągu słów z wielkiej litery, w którym jest imię albo słowo spoza
+    słownika, więc nazwisko przed imieniem też (`Kowalski Jan`);
   - jest słowem nazwy ulicy z TERYT, także w odmianie i bez polskich liter, a
     zaraz po nim stoi numer domu.
 - **Liczba słów się nie zmienia**, a drugie przejście nic nie zmienia, bo
@@ -392,12 +394,17 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
   wychodzą w całości, a każda inna kolumna, także bez znanego nagłówka, jest
   wolnym tekstem.
 - **Uwaga taty** dostaje tylko reguły, które nie potrzebują kolumny: imię z
-  następnym słowem z wielkiej litery, wyzwalacz albo maska ze słowem z wielkiej
-  litery i słowo nazwy ulicy z numerem domu. Wykonawcy z Listy zostają. Pełnej
+  ciągiem słów z wielkiej litery, w którym stoi, w każdej kolejności, wyzwalacz
+  albo maska ze słowem z wielkiej litery i słowo nazwy ulicy z numerem domu. Wykonawcy z Listy zostają. Pełnej
   listy nie dostaje, bo tata pisze Uwagę sam i widzi jej podgląd.
-- **Cytat komórki w Komunikacie** (`ZLE_SKUTECZNE`) przechodzi listę bez
-  Wykonawców i bez Reguł ilości, bo Zgłoszenie i Diagnoza nie mają słownika
-  Uruchomienia: Wykonawca w cytacie też jest `[słowo]`.
+- **Cytat w Komunikacie**: każdy tekst w „…” w Gdzie Komunikatu wychodzi do Logów,
+  Zgłoszenia i Diagnozy przez listę (`allowed_words.outgoing_where`), bo w „…”
+  Komunikat cytuje komórkę taty (`ZLE_SKUTECZNE`). Komunikat nie wymienia
+  cytatów osobno: lista, o której producent mógł zapomnieć, wynosiła komórkę
+  bez maski (przegląd #2644 W2 r1), a jej powrót zatrzymuje reguła ast-grep
+  `lista-cytatow-komunikatu`. Cytat przechodzi listę bez Wykonawców i bez Reguł
+  ilości, bo Zgłoszenie i Diagnoza nie mają słownika Uruchomienia, więc
+  Wykonawca w cytacie też jest `[słowo]`.
 
 Słownik leży w `src/rozliczenia/slownik/`. Pliki xz buduje
 `tools/slownik_reguly_danych.py` z przypiętych źródeł publicznych, a ich adres,
@@ -433,8 +440,8 @@ ręcznie, więc dwa ostatnie są górnymi granicami:
 
 | | lista bez żargonu | lista z żargonem |
 |---|---|---|
-| słowa jako `[słowo]`, wszystkie kolumny | 10,9% | 5,2% |
-| opis technika: słowa jako `[słowo]` | 16,9% | 8,0% |
+| słowa jako `[słowo]`, wszystkie kolumny | 11,0% | 5,3% |
+| opis technika: słowa jako `[słowo]` | 17,1% | 8,2% |
 | opis technika: komórki z `[słowo]` | 66,5% | 36,3% |
 | imię z nazwiskiem (25): w całości `[słowo]` | 24, 1 w części | 24, 1 w części |
 | wyzwalacz z nazwiskiem (3), samo imię (82), samo nazwisko (79) | 3, 82, 79 | 3, 82, 79 |
@@ -447,8 +454,9 @@ ręcznie, więc dwa ostatnie są górnymi granicami:
 Znane granice, w których nazwisko albo adres wychodzi, to przypadki tabeli w
 `tests/test_lista_dozwolonych_slow.py`: nazwisko, które jest zwykłym słowem, i
 imię, które jest zwykłym słowem, zapisane małą literą (`kowal`, `maja`), nazwa
-ulicy spoza TERYT zapisana małą literą przed numerem domu, a w Uwadze taty samo
-nazwisko i numer sklejony z nazwą ulicy (`Polnej5`).
+ulicy spoza TERYT zapisana małą literą przed numerem domu, cytat w Komunikacie
+bez „…”, a w Uwadze taty samo nazwisko, nazwisko przy imieniu spoza PESEL i
+numer sklejony z nazwą ulicy (`Polnej5`).
 
 ## Konsekwencje
 
@@ -575,8 +583,8 @@ nie czyta.
   INTERMAX taty oszczędzały 40 z 360 868 słów, a 7 z 79 samych nazwisk wychodziło
   jako nazwa miejscowości innego wiersza.
 - **Żargon w każdej wielkości liter (12.12.2026).** Dawał 6,8% zamiast 8,0%
-  słów opisów jako `[słowo]`, ale 3 z 25 wystąpień imienia z nazwiskiem
-  zostawały w części.
+  słów opisów jako `[słowo]` (pomiar przed regułą ciągu z imieniem), ale 3 z 25
+  wystąpień imienia z nazwiskiem zostawały w części.
 - **Pełny słownik sjp.pl z biblioteką `spylls`.** 5,9 MB danych w repozytorium,
   które tata klonuje, i 327 MB pamięci Centrum.
 - **Wzorzec z maską w miejscu zakazanej wartości (18.11.2026).** Zmieniony plik

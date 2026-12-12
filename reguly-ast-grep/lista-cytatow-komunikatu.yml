@@ -1,0 +1,26 @@
+id: lista-cytatow-komunikatu
+language: python
+severity: error
+message: >-
+  Komunikat nie wymienia cytatów komórek taty w osobnym polu: rozliczenia.allowed_words.outgoing_where przepuszcza
+  przez listę dozwolonych słów każdy cytat „…” w Gdzie, więc komórkę taty cytuj w Gdzie w „…”, a pole z listą
+  cytatów usuń, bo Komunikat bez niego wynosił komórkę bez maski
+files:
+  - src/**/*.py
+metadata:
+  przypadki:
+    - 2644/W2/r1
+rule:
+  any:
+    - kind: assignment
+      has:
+        field: left
+        kind: identifier
+        regex: '^cited$'
+      inside:
+        kind: class_definition
+        stopBy: end
+    - kind: keyword_argument
+      has:
+        field: name
+        regex: '^cited$'

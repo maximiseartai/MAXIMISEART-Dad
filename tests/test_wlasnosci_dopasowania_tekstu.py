@@ -22,7 +22,7 @@ from hypothesis import strategies as st
 from rozliczenia import tool_files
 from rozliczenia import client_data
 from rozliczenia.activity_legend_file import DEFAULT_ACTIVITY_LEGEND
-from rozliczenia.allowed_words import CellKind, allowed_cell
+from rozliczenia.allowed_words import CellKind, allowed_cell, names_and_streets
 from rozliczenia.engine import SettlementInputs, run_settlements
 from rozliczenia.quantity_engine import Component, DeviceList, OrderContent, RuleResult, WithoutRule, evaluate
 from rozliczenia.quantity_rules_file import DEFAULT_QUANTITY_RULES
@@ -557,3 +557,43 @@ def test_maska_wolnego_tekstu_nie_zmienia_ilosci_koloru_operatora_wpisu_rodzaju_
     if before.entry is not None and after.entry is not None:
         assert (after.entry.operator, after.entry.devices) == (before.entry.operator, before.entry.devices)
     assert DEFAULT_ACTIVITY_LEGEND.read(masked_description, fault=False) == DEFAULT_ACTIVITY_LEGEND.read(description, fault=False)
+
+
+FIRST_NAMES = ("Jan", "Anna", "Piotr", "Marek", "Ewa", "Róża", "Kamil", "Zenon")
+SURNAMES = ("Kowalski", "Mazur", "Wilk", "Król", "Zając", "Sikora", "Nowak", "Kowal", "Kowalska-Nowak", "Pstrągowicz")
+PERSON_BEFORE = ("", "brak sygnału. ", "klient ", "rozmowa: ", "wymiana routera, ", "Opis: ")
+PERSON_AFTER = ("", " nie otworzył", ", oddzwoni", ".", " - brak klienta")
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[^\W\d_]+", text))
+
+
+@PROPERTY
+@given(
+    st.one_of(st.sampled_from(FIRST_NAMES), FOREIGN_WORDS.map(str.capitalize)),
+    st.sampled_from(SURNAMES),
+    st.booleans(),
+    st.sampled_from(PERSON_BEFORE),
+    st.sampled_from(PERSON_AFTER),
+)
+def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_komorki_nie_wychodzi(
+    first: str, surname: str, surname_first: bool, before: str, after: str
+) -> None:
+    written = f"{before}{surname} {first}{after}" if surname_first else f"{before}{first} {surname}{after}"
+
+    wynik = allowed_cell(Z_WYDANIA, written, CellKind.TEXT)
+
+    assert _words(wynik) & (_words(first) | _words(surname)) == set(), written
+
+
+@PROPERTY
+@given(st.sampled_from(FIRST_NAMES), st.sampled_from(SURNAMES), st.booleans(), st.sampled_from(PERSON_BEFORE), st.sampled_from(PERSON_AFTER))
+def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_uwagi_taty_nie_wychodzi(
+    first: str, surname: str, surname_first: bool, before: str, after: str
+) -> None:
+    written = f"{before}{surname} {first}{after}" if surname_first else f"{before}{first} {surname}{after}"
+
+    wynik = names_and_streets(written, (), None)
+
+    assert _words(wynik) & (_words(first) | _words(surname)) == set(), written

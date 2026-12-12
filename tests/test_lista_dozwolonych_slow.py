@@ -6,8 +6,9 @@ from typing import Final
 import pytest
 
 from rozliczenia.activity_legend_file import DEFAULT_ACTIVITY_LEGEND
-from rozliczenia.allowed_words import AllowedCell, CellKind, CellVocabulary, allowed_cell, names_and_streets, vocabulary
+from rozliczenia.allowed_words import AllowedCell, CellKind, CellVocabulary, allowed_cell, names_and_streets, outgoing_where, vocabulary
 from rozliczenia.client_data import ForbiddenColumn, empty_memory
+from rozliczenia.message import Message
 from rozliczenia.quantity_rules_file import DEFAULT_QUANTITY_RULES
 from tests.fixtures.znane_luki import assert_znane_luki, ruff_i_mypy, wymaga_ruff_i_mypy, zapisz
 
@@ -25,6 +26,8 @@ PRZYPADKI: Final = (
     pytest.param("Róży nie było w domu", TEKST, "[słowo] nie było w domu", id="lapie-imie-w-odmianie-ktore-jest-zwyklym-slowem"),
     pytest.param("dzwoniła Kowal", TEKST, "dzwoniła [słowo]", id="lapie-zwykle-slowo-z-wielkiej-litery-w-srodku-zdania"),
     pytest.param("Zgłaszający Nowak Adam", TEKST, "Zgłaszający [słowo] [słowo]", id="lapie-zglaszajacego-i-dwa-slowa"),
+    pytest.param("Kowalski Jan nie otworzył", TEKST, "[słowo] [słowo] nie otworzył", id="lapie-nazwisko-ze-slownika-przed-imieniem"),
+    pytest.param("brak sygnału. Mazur Zbyszko", TEKST, "brak sygnału. [słowo] [słowo]", id="lapie-nazwisko-przed-nieznanym-imieniem"),
     pytest.param("klient Nowak nie otworzył", TEKST, "klient [słowo] nie otworzył", id="lapie-nazwisko-w-srodku-zdania"),
     pytest.param("Nowak nie otworzył", TEKST, "[słowo] nie otworzył", id="lapie-nazwisko-spoza-slownika-na-poczatku"),
     pytest.param("rozmowa z qwerczakiem", TEKST, "rozmowa z [słowo]", id="lapie-slowo-spoza-slownika-mala-litera"),
@@ -69,6 +72,7 @@ def test_lista_dozwolonych_slow_lapie_nazwiska_i_adresy_a_przepuszcza_slowa_dzie
 UWAGI: Final = (
     pytest.param("Jan Kowalski nie oddał raportu", "[słowo] [słowo] nie oddał raportu", id="lapie-imie-i-nazwisko"),
     pytest.param("Pan Nowak dzwonił", "Pan [słowo] dzwonił", id="lapie-wyzwalacz-i-nazwisko"),
+    pytest.param("Kowalski Jan dzwonił", "[słowo] [słowo] dzwonił", id="lapie-nazwisko-przed-imieniem"),
     pytest.param("klient z Polnej 5 czeka", "klient z [słowo] 5 czeka", id="lapie-ulice-z-numerem"),
     pytest.param("Adrian Testowy nie oddał raportu", "Adrian Testowy nie oddał raportu", id="przepuszcza-wykonawce"),
     pytest.param("Andrzej uruchomił Przebieg", "Andrzej uruchomił Przebieg", id="przepuszcza-samo-imie"),
@@ -88,6 +92,12 @@ def test_zakazana_wartosc_w_komorce_jest_maska_kolumny_a_nie_maska_slowa() -> No
     slownik = vocabulary(DEFAULT_QUANTITY_RULES, DEFAULT_ACTIVITY_LEGEND, (), forbidden)
 
     assert allowed_cell(slownik, "klient Lipowa 15 nie otworzył", TEKST) == "klient Lipowa 15 nie otworzył"
+
+
+def test_kazdy_cytat_w_gdzie_komunikatu_wychodzi_przez_liste_dozwolonych_slow() -> None:
+    komunikat = Message("ZLE_SKUTECZNE", "Co.", "Rejestr, K5 („klient Zenon Pstrągowicz”), K6 („tak”)", "Zrób.")
+
+    assert outgoing_where(komunikat, None) == "Rejestr, K5 („klient [słowo] [słowo]”), K6 („tak”)"
 
 
 def test_tekst_komorki_bez_dowodu_listy_dozwolonych_slow_to_type_error() -> None:

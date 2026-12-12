@@ -759,6 +759,7 @@ AST_GREP_INSTRUCTIONS: Final[dict[str, str]] = {
     "wlasna-wyrocznia-numeru": "sprawdź tekst przez zawiera_wartosc",
     "linter-sam-wybiera-pliki": "podaj listę plików po \"--\" i --no-ignore",
     "rozmiar-z-bajtow-checkoutu": "rozmiar pliku repozytorium bierz z obiektu gita",
+    "lista-cytatow-komunikatu": "komórkę taty cytuj w Gdzie w „…”",
 }
 needs_ast_grep = pytest.mark.skipif(
     AST_GREP is None,
@@ -2393,6 +2394,7 @@ _ZAKRES_REGUL_POWROTOW: Final[dict[str, tuple[tuple[str, ...], str]]] = {
     "pytest-current-test-poza-testami": (("tools",), ".py"),
     "linter-sam-wybiera-pliki": (("tools",), ".py"),
     "rozmiar-z-bajtow-checkoutu": (("tools",), ".py"),
+    "lista-cytatow-komunikatu": (("src", "rozliczenia"), ".py"),
 }
 _SYS = "import sys\n\n"
 _KROK = "import wynik_kroku\n\n\ndef infra(wyjscie: str) -> bool:\n    return "
@@ -2411,6 +2413,14 @@ _WORDS = "import re\n\nWORD = re.compile(r'[a-z]+')\n\n\ndef rests(text: str) ->
 # Reguła powrotu → (tekst dodanego pliku w jej zakresie, linie, które zgłasza): postać z powrotu, którą reguła łapie
 # (#1584 W1 r1), i postać po poprawce, którą przepuszcza.
 _PROBKI_REGUL_POWROTOW: Final = [
+    pytest.param(
+        "lista-cytatow-komunikatu",
+        "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Komunikat:\n    where: str\n    cited: tuple[str, ...] = ()\n",
+        [7],
+        id="pole-cytatow-komunikatu-z-2644-w2-r1",
+    ),
+    pytest.param("lista-cytatow-komunikatu", "def komunikat(komorka: str) -> object:\n    return dict(cited=(komorka,))\n", [2], id="cytaty-w-argumencie"),
+    pytest.param("lista-cytatow-komunikatu", 'POLA = {"cited": ()}\ncited = ()\n', [], id="klucz-i-zmienna-modulu-przechodza"),
     pytest.param("krok-mypy-ruff-poza-krokami", f'{_SYS}POLECENIE = [sys.executable, "-m", "mypy", "--no-incremental"]\n', [3], id="mypy-w-liscie-polecenia"),
     pytest.param("krok-mypy-ruff-poza-krokami", f"{_SYS}POLECENIE = (sys.executable, '-m', 'ruff', 'check')\n", [3], id="ruff-w-krotce-polecenia"),
     pytest.param("krok-mypy-ruff-poza-krokami", f'{_SYS}POLECENIE = [sys.executable, "-m", "pytest", "-q"]\n', [], id="pytest-w-liscie-przechodzi"),
@@ -2924,6 +2934,10 @@ ZNANE_LUKI_REGUL_POWROTOW: Final[dict[str, dict[str, str]]] = {
         "argv na poziomie modułu": 'PROGRAM = "oxlint"\nARGV = [PROGRAM, "--ignore-pattern=dist"]\n',
         "argv składany przez append": _LINT + '    argv = [program]\n    argv.append("--ignore-pattern=dist")\n    return argv\n',
         "plik ignore zamiast wzorca": _LINT + '    return [program, "--ignore-path", ".eslintignore", "frontend"]\n',
+    },
+    "lista-cytatow-komunikatu": {
+        "pole pod inną nazwą": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Komunikat:\n    cytaty: tuple[str, ...] = ()\n",
+        "cytat komórki bez cudzysłowu w Gdzie": 'def gdzie(komorka: str) -> str:\n    return f"K5: {komorka}"\n',
     },
     "rozmiar-z-bajtow-checkoutu": {
         "rozmiar ze stat": _SIZE + "    return paths[0].stat().st_size\n",

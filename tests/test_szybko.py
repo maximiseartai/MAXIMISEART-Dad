@@ -70,6 +70,11 @@ BY_CHANGE_ONLY = {
         "graf wybiera jego plik przy zmianie outbox.py, client_data.py i tests/fixtures/plik_kolejki.py, które plik "
         "importuje, i plików konfiguracji ruff i mypy"
     ),
+    "tests/test_lista_dozwolonych_slow.py": (
+        "graf wybiera go przy zmianie allowed_words.py i plików konfiguracji ruff i mypy; zmianę logged_input_copy.py, "
+        "report_entering_logs.py i quantity_check.py, których próbki nie importują ścieżką widoczną dla grafu, liczy pełny "
+        "pytest w CI"
+    ),
     "tests/test_regula_danych.py::test_straznik_z_pamiecia_spoza_pracy_centrum_nie_przechodzi_mypy_a_znane_luki_przechodza": (
         "graf wybiera jego plik przy zmianie client_data i plików konfiguracji ruff i mypy; zmianę dad_files.py, "
         "run_context.py i work.py, których próbki nie importują ścieżką widoczną dla grafu, liczy pełny pytest w CI"

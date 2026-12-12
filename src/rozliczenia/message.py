@@ -29,7 +29,6 @@ class Message:
     dad_file: DadFile | None = None
     setting: SettingsSection | None = None
     reports_to_maintainer: bool = field(default=False, kw_only=True)
-    cited: tuple[str, ...] = field(default=(), kw_only=True)
 
     @classmethod
     def to_maintainer(cls, code: str, what: str, where: str, *, before: str = "", check: str = "") -> Message:

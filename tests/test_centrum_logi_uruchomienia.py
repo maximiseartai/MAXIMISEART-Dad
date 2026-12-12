@@ -3396,7 +3396,10 @@ def test_logi_przebiegu_rozliczen_maja_wiersze_pliku_zbiorczego_bez_adresu_i_num
     [sheet] = copied["sheets"]
     assert (sheet["sheet"], sheet["header_row"], sheet["columns"], sheet["empty_rows"]) == ("Sheet1", 17, COLLECTIVE_COLUMNS, [])
     marked = {letter: value for letter, value in MARKED.items() if letter not in ("B", "I")}
-    free_text = {letter: f"ZNACZNIK-{WORD_MASK}" for letter in ("E", "K", "AQ", "AR", "AS", "AT", "V")}
+    free_text = {
+        **{letter: f"ZNACZNIK-{WORD_MASK}" for letter in ("K", "AS", "AT")},
+        **{letter: f"{WORD_MASK}-{WORD_MASK}" for letter in ("E", "AQ", "AR", "V")},
+    }
     allowed = {**marked, **free_text, "C": f"u {WORD_MASK}-{WORD_MASK}", "D": f"nokia {WORD_MASK}-{WORD_MASK}"}
     assert sheet["rows"] == [
         {"row": 18, "cells": {**allowed, "G": moment("2026-09-09T13:45:00"), "H": "adrian.testowy"}},

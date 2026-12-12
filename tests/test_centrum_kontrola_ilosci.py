@@ -263,7 +263,7 @@ FORBIDDEN = (
     "13:45",
 )
 ALLOWED = ("ZNACZNIK-UMOWA", "ZNACZNIK-URZADZENIA", "ZNACZNIK-CZYNNOSCI")
-ALLOWED_WORDS = ("u [słowo]-[słowo]", "nokia [słowo]-[słowo]", "`ZNACZNIK-[słowo]`")
+ALLOWED_WORDS = ("u [słowo]-[słowo]", "nokia [słowo]-[słowo]", "`[słowo]-[słowo]`")
 CLOCK_START_WITHOUT_FORBIDDEN = datetime.combine(TODAY, time(12, 7), timezone.utc)
 
 
@@ -280,7 +280,7 @@ def test_kontrola_ilosci_nie_ma_adresu_numerow_wykonawcy_daty_ani_opisu_technika
     assert [marker for marker in FORBIDDEN if marker in sent] == []
     assert [marker for marker in ALLOWED if marker in sent] == []
     assert all(marker in sent for marker in ALLOWED_WORDS)
-    assert "| V | 1 | nieliczbowa | `ZNACZNIK-[słowo]` | `u [słowo]-[słowo]` | śr 13 | 1 |" in sent
+    assert "| V | 1 | nieliczbowa | `[słowo]-[słowo]` | `u [słowo]-[słowo]` | śr 13 | 1 |" in sent
     assert wait_for(lambda: queued_checks(centrum) == [])
     seen_by_tata = [
         json.dumps(view),
