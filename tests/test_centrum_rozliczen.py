@@ -9398,6 +9398,30 @@ def test_ponowienie_po_porazce_smtp_czyta_wyslane_od_nowa_i_nie_wysyla_drugi_raz
 
 
 @dataclass
+class HasloSmtpOdrzuconeRaz(MilknaceWyslane):
+    rejected: bool = False
+
+    def send_attachment(self, mail: AttachmentMail, at: datetime) -> MailSent | PasswordRejected | InboxUnreachable | MailRefused:
+        if self.rejected:
+            return super().send_attachment(mail, at)
+        self.rejected = True
+        return PasswordRejected()
+
+
+def test_odrzucone_haslo_smtp_nie_wylacza_pamietanego_odczytu_wyslanych(tmp_path: Path) -> None:
+    box = HasloSmtpOdrzuconeRaz()
+    app = wysylka_centrum(tmp_path, box, box.clock)
+    app.view()
+
+    rejected = app.send("Anna Łącka")
+    again = app.send("Anna Łącka")
+
+    assert (rejected["sent_now"], again["sent_now"]) == (False, True)
+    assert len(box.mailed) == 1
+    assert "przyczyna=wyslane-bez-odczytu" not in app.log()
+
+
+@dataclass
 class SmtpZWyjatkiemPoPrzyjeciu(FakeMailbox):
     raised: bool = False
 
