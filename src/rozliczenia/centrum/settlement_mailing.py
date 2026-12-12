@@ -202,6 +202,8 @@ class SettlementMailing:
                 self._log.settlement_mailed(period=token, imap_ms=imap_ms, smtp_ms=smtp_ms)
                 return True
             case PasswordRejected():
+                with self._lock:
+                    self._unconfirmed_smtp -= 1
                 self._fail(folder, entry, "haslo-odrzucone", mailing_messages.password_rejected(), imap_ms=imap_ms, smtp_ms=smtp_ms)
             case InboxUnreachable(cause=cause):
                 self._fail(folder, entry, "brak-sieci", mailing_messages.no_network(), cause, imap_ms=imap_ms, smtp_ms=smtp_ms)
