@@ -62,6 +62,7 @@ from rozliczenia.quantity_rules_file import (
     parse_rule_list,
 )
 from rozliczenia.run_context import RunContext
+from tests.fixtures.lista_slow import Z_WYDANIA
 from atrapy.preparation import PERIOD, cell_values, make_preparation_fixture, register_order
 from atrapy.settlement import worker_list, write_template
 from atrapy.workbooks import active_worksheet
@@ -727,7 +728,7 @@ def _checked(*rows: OrderFacts) -> quantity_check.QuantityCheck:
 
 
 def _text(result: quantity_check.QuantityCheck) -> str:
-    return "".join(quantity_check.blocks(result, commit=None, run_id="r"))
+    return "".join(quantity_check.blocks(result, commit=None, run_id="r", vocabulary=Z_WYDANIA))
 
 
 def _first_cells(text: str, heading: str) -> list[str]:
@@ -773,9 +774,9 @@ def test_tekst_komorki_w_tresci_kontroli_to_kod_z_koncem_linii_jako_znakiem_i_kr
 def test_kazdy_wiersz_tabeli_roznic_kontroli_ilosci_to_osobny_blok_ktory_kolejka_moze_przeniesc_do_nastepnej_czesci() -> None:
     rows = (OrderFacts(OrderContent.of("pr", "obcy", "", WEDNESDAY_NOON.replace(hour=hour)), {}) for hour in (12, 15))
 
-    blocks = quantity_check.blocks(_checked(*rows), commit=None, run_id="r")
+    blocks = quantity_check.blocks(_checked(*rows), commit=None, run_id="r", vocabulary=Z_WYDANIA)
 
     assert [block for block in blocks if block.startswith("| V |")] == [
-        "| V | 1 | 0 | (puste) | `pr` | śr 12 | 1 |\n",
-        "| V | 1 | 0 | (puste) | `pr` | śr 15 | 1 |\n",
+        "| V | 1 | 0 | (puste) | `[słowo]` | śr 12 | 1 |\n",
+        "| V | 1 | 0 | (puste) | `[słowo]` | śr 15 | 1 |\n",
     ]

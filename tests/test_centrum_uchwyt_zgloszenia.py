@@ -38,7 +38,7 @@ from rozliczenia.centrum.reports import (
     report_target,
 )
 from rozliczenia.centrum.stops import Stops, plain
-from rozliczenia.client_data import tool
+from rozliczenia.client_data import empty_memory, tool
 from rozliczenia.centrum.tool_update import LOGIN, NO_CONNECTION, OTHER_BRANCH, UpdateResult
 from rozliczenia.efenix_window import PagePart
 from rozliczenia.process_run import Stop
@@ -371,7 +371,7 @@ def test_zgloszenie_nieudanej_aktualizacji_po_instalacji_bibliotek_bez_commitu_p
 
 def test_zgloszenie_dokladnie_na_granicy_jednej_czesci_wysylki_jest_cale(computer: Computer) -> None:
     result = UpdateResult(NO_CONNECTION, TOOL_COMMIT, None)
-    frame = update_report(result, ("",)).report(commit=None, previous=None, settings=()).body
+    frame = update_report(result, ("",)).report(commit=None, previous=None, settings=(), forbidden=empty_memory()).body
     entry = "x" * (PART_LIMIT - len(frame))
 
     body = sent_alone(computer, update_report(result, (entry,)))
@@ -394,7 +394,7 @@ def test_zgloszenie_ktore_miesci_sie_cale_choc_bez_jednej_ramki_juz_nie_ma_caly_
 def test_zgloszenie_ktore_nie_miesci_sie_nawet_bez_sladu_i_dziennika_traci_caly_slad_i_dziennik() -> None:
     report = stop_report(SHORT_ENTRIES)
 
-    body = report.report(commit=None, previous=None, settings=("x" * PART_LIMIT,)).body
+    body = report.report(commit=None, previous=None, settings=("x" * PART_LIMIT,), forbidden=empty_memory()).body
 
     assert len(body) > PART_LIMIT
     assert f"- Pominięte pierwsze ramki: {len(LONG_FRAMES)}, pełny ślad wywołań jest w Logach Uruchomienia" in body

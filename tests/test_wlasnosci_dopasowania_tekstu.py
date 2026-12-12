@@ -21,6 +21,8 @@ from hypothesis import strategies as st
 
 from rozliczenia import tool_files
 from rozliczenia import client_data
+from rozliczenia.activity_legend_file import DEFAULT_ACTIVITY_LEGEND
+from rozliczenia.allowed_words import CellKind, allowed_cell
 from rozliczenia.engine import SettlementInputs, run_settlements
 from rozliczenia.quantity_engine import Component, DeviceList, OrderContent, RuleResult, WithoutRule, evaluate
 from rozliczenia.quantity_rules_file import DEFAULT_QUANTITY_RULES
@@ -29,6 +31,7 @@ from rozliczenia.raw_orders import CellFacts, OrderColumns, Placement, RawBlock,
 from rozliczenia.run_context import RunContext
 from rozliczenia.same_address import AddressIndex
 from tests.fixtures.formy_telefonu import MASKED, PHONE
+from tests.fixtures.lista_slow import Z_WYDANIA
 from atrapy.settlement import CellValue, make_fixture, worker_list, write_quantity_source
 
 PROPERTY = settings(derandomize=True, database=None, deadline=None, max_examples=100)
@@ -489,3 +492,68 @@ def test_rodzaj_zlecenia_z_urzadzen_zapamietany_jako_adres_zostaje_w_tekscie_a_a
     assert wynik == client_data.Guarded(
         client_data.tool(f"{written}, dalej [adres]; [adres]"), ("Reguła danych: zamaskowano wartość kolumny ADRES w: komórka D7.",)
     )
+
+
+FOREIGN_WORDS = st.text("bcdfghjklmnprstwzćńśźżBCDFGHJKLMNPRSTWZĆŃŚŹŻ", min_size=3, max_size=7).map(lambda letters: "q" + letters)
+GLUE = ("", " ", ",", ", ", "(", ")", "„", "”", ": ", ".", "-", "/", "\n")
+HOSTS = ("", "wymiana routera", "kabel 15m", "Netia S.A.", "nokia zte", "instmdik", "2*nokia xg")
+
+
+@PROPERTY
+@given(FOREIGN_WORDS, st.sampled_from(HOSTS), st.sampled_from(GLUE), st.sampled_from(GLUE), st.data())
+def test_slowo_spoza_listy_nie_wychodzi_w_zadnym_miejscu_komorki_doklejone_ani_w_dluzszym_slowie(
+    word: str, host: str, before: str, after: str, data: st.DataObject
+) -> None:
+    written = data.draw(_mixed_case(word))
+    longer = data.draw(st.sampled_from(("", "router", "ont")))
+    placed = data.draw(st.sampled_from((f"{host}{before}{written}{after}", f"{written}{after}{before}{host}")))
+    text = placed.replace(written, data.draw(st.sampled_from((written, longer + written, written + longer))))
+    kind = data.draw(st.sampled_from(tuple(kind for kind in CellKind if kind is not CellKind.CLOSED)))
+
+    wynik = allowed_cell(Z_WYDANIA, text, kind)
+
+    assert word.casefold() not in wynik.casefold(), (text, kind)
+    assert allowed_cell(Z_WYDANIA, wynik, kind) == wynik, "drugie przejście nic nie zmienia"
+
+
+@st.composite
+def _devices(draw: st.DrawFn) -> str:
+    parts = draw(st.lists(st.one_of(st.sampled_from(COMPONENTS), FOREIGN_WORDS), min_size=1, max_size=4))
+    written = [
+        draw(st.sampled_from(("", "", "2*", "3 * "))) + draw(_mixed_case(part)) + draw(st.sampled_from(("", "", "xg", " xg")))
+        for part in parts
+    ]
+    return "".join(part + draw(st.sampled_from(SEPARATORS)) for part in written).strip(" ,")
+
+
+@st.composite
+def _activities(draw: st.DrawFn) -> str:
+    operator = draw(_spaced(draw(st.sampled_from(OPERATORS))))
+    suffix = draw(st.sampled_from(("", " S.A.", " - akt int", " - akt pętli LLU")))
+    foreign = draw(st.lists(FOREIGN_WORDS, max_size=2))
+    return " ".join((operator + suffix, *foreign))
+
+
+@st.composite
+def _description(draw: st.DrawFn) -> str:
+    words = draw(
+        st.lists(st.one_of(st.sampled_from(("instmdik", "inst20m", "dzielnik1/2", "rt2", "wymiana", "Router")), FOREIGN_WORDS), max_size=5)
+    )
+    return " ".join(words)
+
+
+@PROPERTY
+@given(_devices(), _activities(), _description())
+def test_maska_wolnego_tekstu_nie_zmienia_ilosci_koloru_operatora_wpisu_rodzaju_zlecenia_ani_kodow_czynnosci(
+    devices: str, activities: str, description: str
+) -> None:
+    masked_devices = allowed_cell(Z_WYDANIA, devices, CellKind.DEVICES)
+    masked_activities = allowed_cell(Z_WYDANIA, activities, CellKind.ACTIVITIES)
+    masked_description = allowed_cell(Z_WYDANIA, description, CellKind.TEXT)
+    before, after = _placement(activities, devices), _placement(masked_activities, masked_devices)
+
+    assert _rules(masked_devices, masked_activities) == _rules(devices, activities), (devices, activities)
+    assert (after.color, after.order.kind, after.entry is None) == (before.color, before.order.kind, before.entry is None)
+    if before.entry is not None and after.entry is not None:
+        assert (after.entry.operator, after.entry.devices) == (before.entry.operator, before.entry.devices)
+    assert DEFAULT_ACTIVITY_LEGEND.read(masked_description, fault=False) == DEFAULT_ACTIVITY_LEGEND.read(description, fault=False)

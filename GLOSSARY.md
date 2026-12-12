@@ -787,7 +787,7 @@ _Avoid_: Zgłoszenie (to Zatrzymanie z Diagnozą), dziennik Centrum, raport
 Część Logów Uruchomienia: Wiersze danych, które Uruchomienie procesu przeczytało z plików taty, i odcisk każdego z tych plików, żeby Maks mógł odtworzyć Uruchomienie na tych samych danych.
 Przygotowanie pliku zbiorczego ma w niej zlecenia Rejestru zleceń, które przeczytało dla okresu, a Przebieg rozliczeń i Wycena w efenix Wiersze danych Pliku zbiorczego (Wycena z wartościami, które policzył Excel, także `Kwota`), a Uporządkowanie INTERMAX wklejone wiersze z dołu każdego arkusza zleceń, które przetwarzało (nie cały Rejestr zleceń), w kolumnach od A do `UWAGI` i w położeniu, w którym czyta je Planowanie (ADR 0025, „Położenie wiersza”), a nad wklejeniem tylko numery ostatniego uporządkowanego i żółtego wiersza, od których Planowanie liczy wiersz dnia.
 Wpisanie raportów ma w niej uporządkowane wiersze z dni od pierwszego dnia otwartego (od dnia wdrożenia, bez okresów z Plikiem zbiorczym przed nim), które przeczytało, w kolumnach od A do `UWAGI`, a Wpisy raportu, bez adresów, tematów i reszty treści maili, ma w swoim polu Logów, bo Kopia wejścia obejmuje tylko skoroszyty.
-Według Reguły danych Kopia nie ma kolumn `ADRES` i `NUMER UMOWY/ZLECENIA ORANGE` (w Pliku zbiorczym kolumn B i I, także pod innym nagłówkiem), a wolny tekst i liczby ma po maskowaniu.
+Według Reguły danych Kopia nie ma kolumn `ADRES` i `NUMER UMOWY/ZLECENIA ORANGE` (w Pliku zbiorczym kolumn B i I, także pod innym nagłówkiem), a wolny tekst i liczby ma po maskowaniu, wolny tekst także po liście dozwolonych słów (Reguła danych).
 Odcisk to rozmiar i skrót bajtów, z których proces przeczytał plik, i chwila zmiany pliku tuż przed odczytem, więc Maks wie, czy jego kopia pliku jest tą samą wersją.
 Plik ma w Kopii nazwę i nazwy dwóch folderów nad nim, bez pełnej ścieżki: Komunikaty Pliku zbiorczego pokazują oba, a Komunikaty INTERMAX tylko folder pliku.
 Wyglądu komórek (Wyróżnień, formatu liczby, Hiperłączy) Kopia nie ma, bo proces tylko przenosi go do plików, które tworzy.
@@ -823,7 +823,8 @@ _Avoid_: issue tracker, publiczne issue
 ## Reguła danych
 
 To, co z treści plików taty może wyjść z jego komputera do Skrzynki Zgłoszeń, jedno dla Logów Uruchomienia, Zgłoszeń, Kontroli ilości i Uwag taty (ADR 0025): nigdy wartości `ADRES` ani `NUMER UMOWY/ZLECENIA ORANGE` ani dane adresowe z efenix, każda inna kolumna wiersza może.
-W wolnym tekście telefony są `[telefon]`, a ulice `[ulica]`.
+W wolnym tekście telefony są `[telefon]`, ulice `[ulica]`, a każde słowo spoza listy dozwolonych słów `[słowo]`: zostają słowa dziedziny (kody Legendy czynności, zapisy Listy Urządzeń, operatorzy, słowa Reguł ilości), słowa Wykonawców i zwykłe słowa polskie pisane małą literą, a imię z nazwiskiem, ulica z numerem domu i każde nieznane słowo wychodzą jako `[słowo]` także wtedy, gdy nikt ich wcześniej nie widział (`allowed_words.allowed_cell`, ADR 0025).
+Uwaga taty, którą tata pisze sam i widzi w podglądzie, ma z tej listy tylko imię z nazwiskiem i ulicę z numerem domu.
 Numer z zerem z przodu (`NUMER ZL.`, jak pisze go Wykonawca) nie jest telefonem, bo żaden polski telefon tak się nie zaczyna (ADR 0025).
 Przed zapisem Logów i każdą wysyłką strażnik maskuje każdą zakazaną wartość z przeczytanych plików i dopisuje uwagę techniczną z kolumną i miejscem, bez wartości.
 Wzorzec (z cennikiem taty) nie wychodzi wcale: Logi mają tylko jego skrót.
@@ -856,7 +857,7 @@ Starsza, która dojdzie po nowszej, niczego w Skrzynce nie zmienia.
 Która wersja jest nowsza, mówi najpierw jej stopień, który wybiera nadawca, a nie zegar komputera (ADR 0015, dopisek #910).
 Treść, którą Skrzynka odrzuciła, zostaje w niej do następnego startu Centrum rozliczeń; tata ma wtedy skontaktować się z Maksem.
 Zamknięte Centrum rozliczeń zwalnia port od razu, także gdy kolejka jeszcze wysyła: skrót i opiekun ponownego startu startują nowe Centrum, gdy tylko port jest wolny, a wysyłka przy wolnej sieci trwa dowolnie długo, więc port trzymany do jej końca dałby tacie kartę Centrum, które zaraz zniknie.
-Plik w Archiwum Logów okresu też idzie dokładnie raz, a plik nowszej wersji podmienia plik starszej; Wzorzec idzie tylko wtedy, gdy Archiwum nie ma pliku o jego nazwie.
+Plik w Archiwum Logów okresu też idzie dokładnie raz, a plik nowszej wersji podmienia plik starszej.
 Plik, który starsze Wydanie zostawiło w kolejce (bez Tokenu do Zgłoszeń, bez sieci albo z treścią odrzuconą przez Skrzynkę), wysyła każde nowsze (ADR 0015, dopisek #2227).
 Starsze Centrum po cofniętej Aktualizacji narzędzia wysyła plik nowszego Wydania bez pól, których nie zna, gdy zna jego schemat, a plik nowszego schematu zostawia w kolejce; od v0.5.0 każde Wydanie zapisuje każdy plik kolejki nowszym schematem, który przyniósł plik do Archiwum Logów okresu, więc Centrum v0.4.x zostawia w kolejce każdy plik z nowszego Wydania.
 _Avoid_: outbox, bufor
@@ -875,7 +876,7 @@ _Avoid_: Wydanie, release Logów, załącznik
 
 Porównanie Ilości usług, które dają Reguły ilości i Legenda czynności (ta także kwotę w `AS` i kolory), z tym, co stoi w Pliku zbiorczym, z którego tata uruchomił Przebieg rozliczeń.
 Pokazuje, co tata musiał poprawić albo dopisać ręcznie: tacie jako podpowiedzi przy Regułach ilości, a Maksowi w Skrzynce Zgłoszeń, gdzie jeden okres ma jedną Kontrolę ilości, której tata nie wysyła.
-Różnica legendy i wpis taty w wierszu bez Kodu czynności idą tam z opisem technika, a wiersze z Błędem opisu jako liczby według powodu.
+Różnica legendy i wpis taty w wierszu bez Kodu czynności idą tam z opisem technika po liście dozwolonych słów (Reguła danych), a wiersze z Błędem opisu jako liczby według powodu.
 _Avoid_: Zgłoszenie (to Zatrzymanie z Diagnozą), raport różnic
 
 ## Wyjątek Kontroli ilości

@@ -4,6 +4,7 @@ description: Verify MAXIMISEART-Dad's processes (Przebieg rozliczeń, Przygotowa
 pilnuje:
   - src/rozliczenia/__init__.py
   - src/rozliczenia/activity_legend*.py
+  - src/rozliczenia/allowed_words.py
   - src/rozliczenia/call_trace.py
   - src/rozliczenia/cell_values.py
   - src/rozliczenia/client_data.py
@@ -23,6 +24,7 @@ pilnuje:
   - src/rozliczenia/input_checks.py
   - src/rozliczenia/input_copy.py
   - src/rozliczenia/intermax_*.py
+  - src/rozliczenia/lexicon.py
   - src/rozliczenia/legenda_czynnosci_domyslna.yaml
   - src/rozliczenia/lista_urzadzen_domyslna.yaml
   - src/rozliczenia/mail_skeleton.py
@@ -49,6 +51,7 @@ pilnuje:
   - src/rozliczenia/run_context.py
   - src/rozliczenia/same_address.py
   - src/rozliczenia/settlement_*.py
+  - src/rozliczenia/slownik/*
   - src/rozliczenia/staged_publication.py
   - src/rozliczenia/telemetry.py
   - src/rozliczenia/text.py

@@ -435,7 +435,7 @@ from rozliczenia.client_data import ForbiddenValues, Guarded, guarded
     + """
 
 def wyciek(pamiec: ForbiddenValues, komorka: str) -> str:
-    return note_issue("Tytuł", "Treść.", None, None, cast(ForbiddenValues, Atrapa(pamiec, komorka))).body
+    return note_issue("Tytuł", "Treść.", None, None, cast(ForbiddenValues, Atrapa(pamiec, komorka)), ()).body
 """,
     "cast: atrapa pamięci w guard_logs": """from typing import cast
 

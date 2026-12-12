@@ -83,14 +83,17 @@ class DeviceList:
     def ids(self) -> frozenset[str]:
         return frozenset(component.id for component in self.components)
 
+    def spellings(self) -> tuple[str, ...]:
+        return tuple(self._by_spelling)
+
     def find(self, words: list[str]) -> tuple[list[tuple[Component, int]], bool]:
-        scanned = self._scan(words)
+        scanned = [item for item, _ in self._scan(words)]
         return [item for item in scanned if not isinstance(item, _Unknown)], not any(isinstance(item, _Unknown) for item in scanned)
 
     def unknown_spellings(self, devices: str) -> tuple[str, ...]:
         found: list[str] = []
         run: list[str] = []
-        for item in [*self._scan(_words(devices)), None]:
+        for item in [*(item for item, _ in self._scan(_words(devices))), None]:
             if run and not (isinstance(item, _Unknown) and "*" not in item.word and not item.counted):
                 found.append(" ".join(run))
                 run = []
@@ -98,8 +101,18 @@ class DeviceList:
                 run.append(item.word)
         return tuple(found)
 
-    def _scan(self, words: list[str]) -> list[tuple[Component, int] | _Unknown]:
-        scanned: list[tuple[Component, int] | _Unknown] = []
+    def read_spans(self, devices: str) -> tuple[tuple[int, int], ...]:
+        words = device_words(devices)
+        spans: list[tuple[int, int]] = []
+        position = 0
+        for item, length in self._scan([word.text for word in words]):
+            if not isinstance(item, _Unknown):
+                spans.append((words[position].start, words[position + length - 1].end))
+            position += length
+        return tuple(spans)
+
+    def _scan(self, words: list[str]) -> list[tuple[tuple[Component, int] | _Unknown, int]]:
+        scanned: list[tuple[tuple[Component, int] | _Unknown, int]] = []
         position = 0
         while position < len(words):
             counted = _COUNTED.fullmatch(words[position])
@@ -107,11 +120,11 @@ class DeviceList:
             for length in range(min(self._longest, len(words) - position), 0, -1):
                 component = self._by_spelling.get(" ".join([first, *words[position + 1 : position + length]]))
                 if component is not None:
-                    scanned.append((component, count))
+                    scanned.append(((component, count), length))
                     position += length
                     break
             else:
-                scanned.append(_Unknown(first, counted is not None))
+                scanned.append((_Unknown(first, counted is not None), 1))
                 position += 1
         return scanned
 
@@ -239,6 +252,12 @@ class QuantityRules:
             )
         )
 
+    def read_texts(self) -> tuple[str, ...]:
+        conditions = [condition for rule in self.rules for condition in rule.conditions]
+        texts = (condition.text for condition in conditions if isinstance(condition, (DevicesText, ActivitiesContain)))
+        first_words = (condition.word for condition in conditions if isinstance(condition, ContractFirstWord))
+        return (*texts, *first_words, *self.devices.spellings())
+
 
 @dataclass(frozen=True, order=True)
 class WeekTime:
@@ -352,8 +371,44 @@ def _cell_text(value: object) -> str:
     return "" if value is None else str(value)
 
 
+@dataclass(frozen=True)
+class DeviceWord:
+    text: str
+    start: int
+    end: int
+
+
+_IGNORED: Final = "xg"
+_DEVICE_WORD: Final = re.compile(r"[^\s,]+")
+
+
+def device_words(devices: str) -> tuple[DeviceWord, ...]:
+    folded = [(character, index) for index, original in enumerate(devices) for character in original.casefold()]
+    kept: list[tuple[str, int]] = []
+    position = 0
+    while position < len(folded):
+        if "".join(character for character, _ in folded[position : position + len(_IGNORED)]) == _IGNORED:
+            position += len(_IGNORED)
+            continue
+        kept.append(folded[position])
+        position += 1
+    text = "".join(character for character, _ in kept)
+    joined: list[tuple[str, int]] = []
+    last = 0
+    for multiplier in _MULTIPLIER.finditer(text):
+        joined += kept[last : multiplier.start()]
+        joined.append(kept[text.index("*", multiplier.start())])
+        last = multiplier.end()
+    joined += kept[last:]
+    words = "".join(character for character, _ in joined)
+    return tuple(
+        DeviceWord(word.group(), joined[word.start()][1], joined[word.end() - 1][1] + 1)
+        for word in _DEVICE_WORD.finditer(words)
+    )
+
+
 def _words(devices: str) -> list[str]:
-    text = devices.casefold().replace("xg", "")
+    text = devices.casefold().replace(_IGNORED, "")
     return [word for word in _SEPARATORS.split(_MULTIPLIER.sub("*", text)) if word]
 
 

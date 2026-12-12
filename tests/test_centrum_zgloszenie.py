@@ -3,6 +3,7 @@ from __future__ import annotations
 import codecs
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import json
 import re
 import shutil
@@ -55,7 +56,7 @@ from tests.fixtures.centrum_processes import (
     stopped_for_maks,
 )
 from tests.fixtures.potomne import wait_for, wait_for_value
-from atrapy.preparation import PERIOD
+from atrapy.preparation import PERIOD, default_register_rows, register_order
 import naprawia
 from atrapy.settlement import write_quantity_source
 
@@ -225,6 +226,21 @@ def test_adres_wpisany_jako_wykonawca_wychodzi_w_tytule_zgloszenia_zamaskowany_z
         "- Reguła danych: zamaskowano wartość kolumny ADRES w: tytuł Zgłoszenia.\n"
         "- Reguła danych: zamaskowano wartość kolumny ADRES w: treść Zgłoszenia.\n"
     )
+
+
+def test_skuteczne_cytowane_w_zgloszeniu_zatrzymania_ma_kazde_slowo_spoza_slownika_jako_maske_slowa_takze_wykonawce(
+    tmp_path: Path,
+) -> None:
+    rows = default_register_rows()
+    rows[2] = register_order(2, datetime(2026, 9, 8), successful="klient Zenon Pstrągowicz, Polna 5, zrobił Adrian Testowy")
+    centrum = preparing_centrum(tmp_path, rows)
+    assert run_to_end(centrum, dry_run=True)["result"]["stop_kind"] == "for_tata"
+    repeated = run_to_end(centrum, dry_run=True)
+
+    report = diagnose(centrum, repeated["run"]["id"])["report"]
+
+    assert re.findall(r"\b(?:Zenon|Pstrągowicz|Polna)\b", report["title"] + report["body"]) == []
+    assert "(„klient [słowo] [słowo], [słowo] 5, zrobił [słowo] [słowo]”)" in report["body"]
 
 
 MARKER = "SYN-SLAD-158 treść wyjątku z Rejestru zleceń"

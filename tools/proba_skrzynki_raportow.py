@@ -48,6 +48,7 @@ from rozliczenia.worker_reports import (
     Window,
     WorkerAddresses,
 )
+from rozliczenia.allowed_words import BASE_VOCABULARY
 
 OPIS = """Sprawdza port IMAP na prawdziwej skrzynce raportów taty tylko do odczytu, wynik jedną linią; uruchom przy każdym Wydaniu.
 
@@ -312,7 +313,7 @@ def _worker_reads(
 
     for mail in mails:
         outcome = _read(_WHOLE_TIME, (mail,), addresses)
-        for found in logged_mails(outcome.mails):
+        for found in logged_mails(outcome.mails, BASE_VOCABULARY):
             if isinstance(found, (LoggedReportMail, LoggedUnreadableMail)):
                 yield mail, found
 
@@ -366,7 +367,7 @@ def _strangers(outcome: ReportsOutcome) -> list[LoggedStrangerMail]:
 def _logged(outcome: ReportsOutcome) -> list[LoggedMail]:
     """Odczyty maili wyniku rdzenia w postaci z Logów Wpisania raportów: wariant odczytu nie wychodzi z rdzenia."""
 
-    return logged_mails(outcome.mails)
+    return logged_mails(outcome.mails, BASE_VOCABULARY)
 
 
 def _survey(inbox: ImapInbox, since: date, when: str) -> InboxSurvey:

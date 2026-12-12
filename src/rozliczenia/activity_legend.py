@@ -105,6 +105,9 @@ class ActivityLegend:
         object.__setattr__(self, "_patterns", patterns)
         object.__setattr__(self, "_spellings", re.compile("|".join(_alternative(index, pattern.spelling) for index, pattern in enumerate(patterns))))
 
+    def spells(self, word: str) -> bool:
+        return self._spellings.fullmatch(word.casefold()) is not None
+
     def read(self, text: str, *, fault: bool) -> DescriptionRead:
         found: list[tuple[FoundCode, ActivityCode | None]] = []
         spelled: list[str] = []

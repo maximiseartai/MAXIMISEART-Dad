@@ -386,6 +386,7 @@ def invalid_successful_values(
     """
 
     count = len(empty_rows) + len(other_values)
+    cited = tuple(dict.fromkeys(_shown_content(cell.value) for cell in other_values))
     groups: list[str] = []
     if empty_rows:
         groups.append("puste: " + ", ".join(_cell_ranges(column, empty_rows)))
@@ -405,6 +406,7 @@ def invalid_successful_values(
             "Wpisz tak albo nie we wskazanych komórkach Rejestru zleceń. "
             "Zapisz i zamknij Rejestr, i uruchom ponownie."
         ),
+        cited=cited,
     )
 
 

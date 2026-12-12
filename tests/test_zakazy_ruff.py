@@ -135,6 +135,11 @@ SAMPLES: dict[str, tuple[Path, tuple[str, ...], str]] = {
         ("rozliczenia", "centrum"),
         "rozliczenia.centrum.settlement_mailing._SentRead",
     ),
+    "from rozliczenia.allowed_words import logged\nrow = LoggedRow(row=1, cells={'K': logged(cell)})": (
+        SRC_CONFIG,
+        ("rozliczenia", "centrum"),
+        "rozliczenia.allowed_words.logged",
+    ),
     "from rozliczenia import client_data\nwynik = client_data.guarded(client_data.empty_memory(), cell, 'komórka')": (
         SRC_CONFIG,
         ("rozliczenia", "centrum"),
@@ -980,9 +985,15 @@ ZNANE_LUKI_RAPORTOW_POZA_ODCZYTEM = {
         "    }\n"
     ),
     "Logi Wpisania raportów mają typowane rekordy odczytów: przejście po nich z zawężeniem isinstance": (
+        "from rozliczenia.allowed_words import BASE_VOCABULARY\n"
         "from rozliczenia.centrum.report_entering_logs import LoggedReportMail, logged_mails\n" + _GLOWA_FAKTOW + "\n\n"
         "def numery(facts: EnteringFacts) -> set[str]:\n"
-        "    return {entry.number for read in logged_mails(facts.mails) if isinstance(read, LoggedReportMail) for entry in read.entries}\n"
+        "    return {\n"
+        "        entry.number\n"
+        "        for read in logged_mails(facts.mails, BASE_VOCABULARY)\n"
+        "        if isinstance(read, LoggedReportMail)\n"
+        "        for entry in read.entries\n"
+        "    }\n"
     ),
     "refleksja po nazwie: pole kapsuły odczytów przez getattr z nazwą po name mangling": (
         _GLOWA_FAKTOW + "\n\n"
@@ -1044,7 +1055,7 @@ def test_znane_luki_zakazu_raportow_wykonawcow_poza_odczytem_okna_przechodza_prz
     | pole kapsuły jako atrybut: ``facts.mails._WindowMails__reads``, ``facts.mails.__reads`` | mypy ``attr-defined``, ruff ``SLF001`` | ``DROGI_RAPORTOW_PRZEZ_ODCZYT`` |
     | pola kapsuły przez ``dataclasses.fields``, ``asdict``, ``replace`` | mypy: kapsuła nie jest dataclass | ``DROGI_RAPORTOW_PRZEZ_ODCZYT`` |
     | zapis do Logów: rekordy ``facts.mails.log()`` z zawężeniem JSON przez ``isinstance`` | przepuszcza (bez zawężenia mypy odrzuca) | ``ZNANE_LUKI_RAPORTOW_POZA_ODCZYTEM`` |
-    | rekordy Logów: ``logged_mails(facts.mails)`` z ``isinstance(read, LoggedReportMail)`` | przepuszcza | ``ZNANE_LUKI_RAPORTOW_POZA_ODCZYTEM`` |
+    | rekordy Logów: ``logged_mails(facts.mails, BASE_VOCABULARY)`` z ``isinstance(read, LoggedReportMail)`` | przepuszcza | ``ZNANE_LUKI_RAPORTOW_POZA_ODCZYTEM`` |
     | refleksja po nazwie pola kapsuły: ``getattr(facts.mails, "_WindowMails__reads")``, ``object.__getattribute__``, ``inspect.getmembers(facts.mails)`` (#2190 r2 D1) | przepuszcza | ``ZNANE_LUKI_RAPORTOW_POZA_ODCZYTEM`` |
     | refleksja po stanie: ``facts.mails.__getstate__()``, ``facts.mails.__reduce_ex__(2)`` (#2190 r2 D1) | przepuszcza | ``ZNANE_LUKI_RAPORTOW_POZA_ODCZYTEM`` |
     | prywatny kodek odczytów w module rdzenia bez prawa właściciela: ``from ._mails import _read`` na rekordach ``mails.log()`` | przepuszcza (import względny prywatnej nazwy: ``ZNANE_LUKI_IMPORTU_SRC`` w ``tests/test_granice_importow.py``) | ``ZNANE_LUKI_RAPORTOW_POZA_ODCZYTEM`` |
@@ -1177,6 +1188,7 @@ OWNERS: dict[str, frozenset[str]] = {
         {"rozliczenia.workbook_files.open_workbook", "rozliczenia.workbook_files.template_content"}
     ),
     "src/rozliczenia/centrum/opener.py": frozenset({"urllib.request.build_opener"}),
+    "src/rozliczenia/centrum/logged_input_copy.py": frozenset({"rozliczenia.allowed_words.logged"}),
     "src/rozliczenia/centrum/settings/activity_legend.py": frozenset({"rozliczenia.activity_legend_file.DEFAULT_ACTIVITY_LEGEND"}),
     "src/rozliczenia/centrum/settings/quantity_rules.py": frozenset({"rozliczenia.quantity_rules_file.DEFAULT_QUANTITY_RULES"}),
     "src/rozliczenia/centrum/settings/reminders.py": frozenset({"rozliczenia.worker_reports.DEFAULT_REMINDERS"}),

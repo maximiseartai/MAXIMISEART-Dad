@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
 from fastapi import APIRouter
 
+from rozliczenia.allowed_words import names_and_streets
 from rozliczenia.client_data import ForbiddenValues, Outgoing, guarded, tool
 from rozliczenia.centrum.contract import common as common_contract
 from rozliczenia.centrum.contract import dad_notes as dad_notes_contract
@@ -28,6 +29,7 @@ RECENT_RUNS: Final = 6
 
 History = Callable[[], list[metrics_contract.ProcessRun]]
 LogsAddress = Callable[[str], str | None]
+People = Callable[[], Sequence[Sequence[str]]]
 
 
 @dataclass(frozen=True)
@@ -44,11 +46,16 @@ class NoteIssue:
 
 
 def note_issue(
-    title: str, body: str, commit: str | None, pinned: PinnedRun | None, forbidden: ForbiddenValues
+    title: str,
+    body: str,
+    commit: str | None,
+    pinned: PinnedRun | None,
+    forbidden: ForbiddenValues,
+    people: Sequence[Sequence[str]],
 ) -> NoteIssue:
     version = f"wersja narzędzia {version_label(commit)}"
-    title_guarded = guarded(forbidden, title, "tytuł Uwagi taty")
-    body_guarded = guarded(forbidden, body, "treść Uwagi taty")
+    title_guarded = guarded(forbidden, names_and_streets(title, people, forbidden), "tytuł Uwagi taty")
+    body_guarded = guarded(forbidden, names_and_streets(body, people, forbidden), "treść Uwagi taty")
     notes = "".join(f"\n{note}" for note in (*title_guarded.notes, *body_guarded.notes))
     text = f"{body_guarded.text}{notes}".strip("\n")
 
@@ -96,8 +103,9 @@ def send(
     pinned: PinnedRun | None,
     forbidden: ForbiddenValues,
     prefix: BoxPrefix | None,
+    people: Sequence[Sequence[str]],
 ) -> common_contract.SendState:
-    issue = note_issue(request.title, request.body, commit, pinned, forbidden)
+    issue = note_issue(request.title, request.body, commit, pinned, forbidden, people)
     run_id = None if pinned is None else pinned.run.run_id
     note = Case(NOTE, uuid.uuid4().hex, issue.title, commit, utc_now(), number=None, run_id=run_id)
     cases.add(note)
@@ -119,6 +127,7 @@ def dad_notes_router(
     commit: CommitSource,
     history: History,
     logs: LogsAddress,
+    people: People,
 ) -> APIRouter:
     forbidden = work.forbidden
     router = APIRouter(prefix="/api/dad-notes", tags=["uwagi-taty"])
@@ -130,12 +139,12 @@ def dad_notes_router(
 
     @router.post("/draft", operation_id="draftDadNote", responses=refusals)
     def draft(text: dad_notes_contract.DadNoteText) -> dad_notes_contract.DadNoteDraft:
-        issue = note_issue(text.title, text.body, commit(), _pinned(text.run_id, history, logs), forbidden)
+        issue = note_issue(text.title, text.body, commit(), _pinned(text.run_id, history, logs), forbidden, people())
         return dad_notes_contract.DadNoteDraft.model_validate(issue, from_attributes=True)
 
     @router.post("", operation_id="sendDadNote", responses=refusals)
     def send_note(request: dad_notes_contract.DadNoteRequest) -> common_contract.SendState:
         pinned = _pinned(request.run_id, history, logs)
-        return send(request, cases, outbox, box, commit(), pinned, forbidden, work.box_prefix)
+        return send(request, cases, outbox, box, commit(), pinned, forbidden, work.box_prefix, people())
 
     return router

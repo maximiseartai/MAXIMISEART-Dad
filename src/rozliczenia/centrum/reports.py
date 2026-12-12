@@ -9,6 +9,7 @@ from dataclasses import astuple, dataclass
 import hashlib
 from typing import Final, Literal
 
+from rozliczenia.allowed_words import outgoing_where
 from rozliczenia.client_data import ForbiddenValues, Outgoing, guarded, tool
 from rozliczenia.call_trace import CallTrace
 from rozliczenia.centrum import report_messages
@@ -82,14 +83,16 @@ class StopReport:
     def period(self) -> str:
         return self.run.period
 
-    def report(self, *, commit: str | None, previous: int | None, settings: Sequence[str]) -> Report:
+    def report(
+        self, *, commit: str | None, previous: int | None, settings: Sequence[str], forbidden: ForbiddenValues
+    ) -> Report:
         run, message, diagnosis, trace = self.run, self.stop.message, self.diagnosis, self.stop.trace
         fingerprint = self.fingerprint.digest
         explanation = diagnosis.explanation
 
         def lines(dropped_frames: int, dropped_entries: int) -> list[str]:
             return [
-                *_message_lines(message),
+                *_message_lines(message, forbidden),
                 "## Uruchomienie procesu",
                 "",
                 f"- Proces: {run.title}",
@@ -133,12 +136,14 @@ class UpdateReport:
     def period(self) -> None:
         return None
 
-    def report(self, *, commit: str | None, previous: int | None, settings: Sequence[str]) -> Report:
+    def report(
+        self, *, commit: str | None, previous: int | None, settings: Sequence[str], forbidden: ForbiddenValues
+    ) -> Report:
         result, fingerprint = self.result, self.fingerprint.digest
 
         def lines(_dropped_frames: int, dropped_entries: int) -> list[str]:
             return [
-                *_message_lines(self.message),
+                *_message_lines(self.message, forbidden),
                 "## Aktualizacja narzędzia",
                 "",
                 f"- Wynik: {result.code}",
@@ -168,12 +173,14 @@ class ReminderReport:
     def period(self) -> None:
         return None
 
-    def report(self, *, commit: str | None, previous: int | None, settings: Sequence[str]) -> Report:
+    def report(
+        self, *, commit: str | None, previous: int | None, settings: Sequence[str], forbidden: ForbiddenValues
+    ) -> Report:
         fingerprint = self.fingerprint.digest
 
         def lines(_dropped_frames: int, dropped_entries: int) -> list[str]:
             return [
-                *_message_lines(self.message),
+                *_message_lines(self.message, forbidden),
                 *_tool_lines(fingerprint, previous, commit=f"- Commit: {commit or 'nieznany'}"),
                 *_settings_lines(settings),
                 *_log_lines(self.log_entries, dropped_entries),
@@ -185,7 +192,7 @@ class ReminderReport:
 ReportSource = StopReport | UpdateReport | ReminderReport
 
 
-def _message_lines(message: Message) -> list[str]:
+def _message_lines(message: Message, forbidden: ForbiddenValues) -> list[str]:
     return [
         "Zgłoszenie z Centrum rozliczeń.",
         "",
@@ -193,7 +200,7 @@ def _message_lines(message: Message) -> list[str]:
         "",
         f"- Kod: {message.code}",
         f"- Co się stało: {message.what}",
-        f"- Gdzie: {message.where}",
+        f"- Gdzie: {outgoing_where(message, forbidden)}",
         f"- Co zrobić: {message.action}",
         "",
     ]
@@ -485,7 +492,9 @@ class Reports:
         fingerprint = source.fingerprint.digest
         sent = [case.number for case in self._cases.all() if case.kind == REPORT and case.id == fingerprint]
         previous = next((number for number in reversed(sent) if number is not None), None)
-        report = source.report(commit=self._commit(), previous=previous, settings=self._settings_changes())
+        report = source.report(
+            commit=self._commit(), previous=previous, settings=self._settings_changes(), forbidden=self._forbidden
+        )
         return _guarded(report, source.period, self._forbidden)
 
     def _queue(self, preview: _Preview) -> diagnosis_contract.ReportState:

@@ -34,6 +34,9 @@ adresów. Wzorzec szedł w całości, więc zdanie „Treści wyjątków, stawek
 Zmieniona 9.12.2026 (decyzja Maksa): Wzorce nie wychodzą z komputera taty, Logi
 mają tylko ich SHA-256, a odtworzenie bierze Wzorzec z kopii Maksa (sekcja
 „Wzorce zostają na komputerze taty”). Zdanie o stawkach znów obejmuje Wzorce.
+Zmieniona 12.12.2026 (decyzja Maksa z 9.12.2026, #2631): wolny tekst z plików
+taty wychodzi słowo po słowie przez listę dozwolonych słów, a każde inne słowo
+staje się `[słowo]` (sekcja „Lista dozwolonych słów”).
 
 Publiczne repozytorium bez zmian: PR-y, commity, issue i testy nie niosą
 treści wierszy, numerów zleceń ani Wykonawców taty, a testy mają tylko dane
@@ -64,16 +67,19 @@ telefony na okres.
   ma stałego układu kolumn, więc w jego arkuszu zleceń to kolumny z takim
   nagłówkiem w wierszu 1, po którym Uporządkowanie znajduje też kolumny
   zlecenia (#842).
-  Każda inna kolumna wiersza może wyjść, w tym `NUMER ZL.`, `WYKONAWCA` i
-  `MIASTO`. Kolumny z aplikacji za `UWAGI` w wklejeniu INTERMAX nie mają
+  Każda inna kolumna wiersza może wyjść: kolumna o zamkniętym kształcie
+  (data, `NUMER ZL.`, `WYKONAWCA`, `MIASTO`) w całości, a każda inna przez
+  listę dozwolonych słów (sekcja „Lista dozwolonych słów”). Kolumny z aplikacji za `UWAGI` w wklejeniu INTERMAX nie mają
   nagłówka i nie wychodzą: jedna z nich niesie części adresu ze słowami
   sklejonymi `_`, których strażnik nie rozpozna jako wartości `ADRES` (skan
   kopii INTERMAX taty z 25.10.2026 na Macu Maksa: słowo z `ADRES` spoza
   miasta w 48 z 83 wklejonych wierszy, zamaskowany 1, #842).
-- **Wolny tekst idzie w całości z maskowaniem**: numer telefonu (komórkowy
-  3-3-3, stacjonarny 2-3-2-2, z numerem kierunkowym `+48`, `0048` albo `48`
-  albo bez) staje się `[telefon]`, a wzmianka ulicy („ul.”, „os.”, „al.”,
-  „pl.” z nazwą i numerem domu, z lokalem albo bez) `[ulica]`. Cyfry zaraz po
+- **Wolny tekst idzie słowo po słowie z maskowaniem**: numer telefonu
+  (komórkowy 3-3-3, stacjonarny 2-3-2-2, z numerem kierunkowym `+48`, `0048`
+  albo `48` albo bez) staje się `[telefon]`, a wzmianka ulicy („ul.”, „os.”,
+  „al.”, „pl.” z nazwą i numerem domu, z lokalem albo bez) `[ulica]`. W
+  komórce pliku taty potem każde słowo spoza listy dozwolonych słów staje się
+  `[słowo]` (sekcja „Lista dozwolonych słów”). Cyfry zaraz po
   `#` to `NUMER ZL.`, nie telefon, a 9 cyfr od `0` też nie, bo żaden polski
   numer tak się nie zaczyna, a Wykonawca pisze w raporcie `NUMER ZL.` z zerem
   z przodu. Które formy telefonu strażnik maskuje, a które nie, mówi tabela w
@@ -100,8 +106,9 @@ telefony na okres.
   `technical_notes` pokazuje karta Uruchomienia z Logów, a Kopii nie), w
   Zgłoszeniu i Kontroli ilości sekcją „Uwagi techniczne”, w Uwadze taty linią
   pod jej tekstem. Tata widzi w podglądzie
-  Zgłoszenia i Uwagi dokładnie to, co wyjdzie. Tekst bez zakazanej wartości,
-  telefonu i ulicy wychodzi bez zmian i bez uwagi.
+  Zgłoszenia i Uwagi dokładnie to, co wyjdzie. Tekst narzędzia bez zakazanej
+  wartości, telefonu i ulicy wychodzi bez zmian i bez uwagi, a `[słowo]` nie
+  ma uwagi technicznej.
 - **W Logach słowa i chwile narzędzia zostają** (#936). Strażnik porównuje
   słowa, a nie pochodzenie wartości, więc wartość z pliku taty równa słowu
   narzędzia (`zapis`, token okresu, część chwili startu) trafiała też w pole,
@@ -174,7 +181,8 @@ telefony na okres.
   godzinę w każdym miejscu Logów.
 - **Zgoda taty.** Tata wie, że wysyłki do prywatnej Skrzynki Zgłoszeń będą
   niosły numery zleceń, Wykonawców, miasta i opisy techników, i zgodził się
-  na to z Maksem (grilling 4.11.2026).
+  na to z Maksem (grilling 4.11.2026). Od 12.12.2026 opisy techników wychodzą
+  przez listę dozwolonych słów, czyli mniej, niż tata się zgodził.
 
 ## Położenie wiersza (decyzje Maksa z 5.11.2026 i 6.11.2026, #913, #918)
 
@@ -348,14 +356,109 @@ Dlatego od 9.12.2026:
 - **Wzorce, które już leżą w Archiwach okresów**, zostają tam, dopóki Maks ich nie
   usunie: Centrum ich nie rusza.
 
+## Lista dozwolonych słów (decyzja Maksa z 9.12.2026, #2631)
+
+Maska telefonu, ulicy z przedrostkiem i wartości `ADRES` przepuszczała ulicę z
+numerem domu bez „ul.” i nazwisko w opisie technika. Maks (9.12.2026) chce, żeby
+wolny tekst z plików taty nie wynosił nazwisk ani adresów także w przypadkach,
+których nikt jeszcze nie widział. Dlatego lista mówi, które słowa wolno wysłać,
+a nie których nie wolno. Właścicielem reguły jest `allowed_words.allowed_cell`,
+a typ `AllowedCell` niesie jej wynik do Kopii wejścia, Kontroli ilości, Logów
+Wpisania raportów i Logów Uporządkowania INTERMAX.
+
+- **Słowo komórki zostaje**, gdy:
+  - czyta je dziedzina: kod Legendy czynności, zapis Listy Urządzeń (także z
+    liczbą przed `*`), część `URZĄDZENIA`, którą silnik ilości pomija (`xg`),
+    słowo tekstów Reguł ilości, nazwa operatora i dopisek Wpisu INTERMAX, rodzaj
+    zlecenia albo liczba z jednostką. Cała komórka `URZĄDZENIA` z tekstem
+    reguły „dokładnie” i cała komórka `CZYNNOŚCI` ze znanym operatorem zostają
+    bez zmian;
+  - należy do Wykonawcy z Listy Wykonawców albo do wartości kolumny `WYKONAWCA`
+    przeczytanego pliku (także byłego Wykonawcy, bo ta kolumna i tak wychodzi),
+    a cały ciąg słów z wielkiej litery należy do jednego Wykonawcy;
+  - jest słowem słownika polskiego zapisanym małą literą, także bez polskich
+    liter (`podlaczenie`), albo słowem przejrzanego żargonu.
+- **`[słowo]` staje się** każde inne słowo, a słowo słownika także wtedy, gdy:
+  - jest imieniem z rejestru PESEL z wielkiej litery, także w odmianie;
+  - stoi z wielkiej litery w środku zdania albo zaraz po masce lub wyzwalaczu
+    (`zgłaszający`, `pan`, `pani`, `p.`);
+  - jest słowem nazwy ulicy z TERYT, także w odmianie i bez polskich liter, a
+    zaraz po nim stoi numer domu.
+- **Liczba słów się nie zmienia**, a drugie przejście nic nie zmienia, bo
+  odtworzenie przepuszcza Logi przez strażnika jeszcze raz. Znacznik ma litery,
+  bo `folded_name` gubi znaki spoza liter i `Usterka […]` byłoby rodzajem
+  zlecenia `usterka`.
+- **Kolumny o zamkniętym kształcie** (data, `NUMER ZL.`, `WYKONAWCA`, `MIASTO`)
+  wychodzą w całości, a każda inna kolumna, także bez znanego nagłówka, jest
+  wolnym tekstem.
+- **Uwaga taty** dostaje tylko reguły, które nie potrzebują kolumny: imię z
+  następnym słowem z wielkiej litery, wyzwalacz albo maska ze słowem z wielkiej
+  litery i słowo nazwy ulicy z numerem domu. Wykonawcy z Listy zostają. Pełnej
+  listy nie dostaje, bo tata pisze Uwagę sam i widzi jej podgląd.
+- **Cytat komórki w Komunikacie** (`ZLE_SKUTECZNE`) przechodzi listę bez
+  Wykonawców i bez Reguł ilości, bo Zgłoszenie i Diagnoza nie mają słownika
+  Uruchomienia: Wykonawca w cytacie też jest `[słowo]`.
+
+Słownik leży w `src/rozliczenia/slownik/`. Pliki xz buduje
+`tools/slownik_reguly_danych.py` z przypiętych źródeł publicznych, a ich adres,
+datę, licencję, zmianę i skrót podaje `ZRODLA.md` obok:
+
+- słownik sjp.pl z 2026-05-11 (CC BY 4.0) z repozytorium LibreOffice
+  dictionaries, z samymi wpisami pisanymi małą literą i wpisami imion, bo lista
+  pyta go tylko o słowo pisane małą literą i o temat imienia;
+- imiona pierwsze z rejestru PESEL ze stanem na 2026-01-20 (CC0), co najmniej 50
+  osób;
+- słowa nazw ulic z katalogu ULIC TERYT GUS ze stanem na 2026-12-09 (CC BY 4.0);
+- `zargon.txt`: 59 słów żargonu z plików taty (`ont`, `patchcord`, `gpon`, …).
+  Przeszły filtr: żadne nie jest imieniem ani nazwiskiem z PESEL, słowem ulicy z
+  TERYT ULIC, miejscowością z TERYT SIMC ani słowem Wykonawcy, każde stoi małą
+  literą w co najmniej połowie wystąpień i w co najmniej 5 wierszach, a `mdic`,
+  `mdika`, `mdicka`, `zteq` i `tapach` małą literą albo przy zapisie urządzenia
+  w co najmniej 90% wierszy. Listę przejrzał koordynator na zgodę Maksa z
+  12.12.2026. Słowo żargonu jest słowem słownika,
+  więc z wielkiej litery w środku zdania też jest `[słowo]`.
+
+Słownik czyta `rozliczenia.lexicon`: tematy i reguły PFX i SFX sjp.pl, bez
+biblioteki do formatu hunspell. Na 392 464 formach małą literą i 2 372 słowach z
+wielkiej litery z kopii INTERMAX taty daje te same odpowiedzi co `spylls` na
+pełnym słowniku sjp.pl (0 różnic). Pliki xz mają razem 1,0 MB wobec 5,9 MB
+pełnych plików. Na Macu Maksa (M4 Max) słownik ładuje się 0,17 s i zajmuje 50 MB,
+a sprawdzenie słowa trwa 5,9 µs; `spylls` na pełnym słowniku to 1,04 s, 327 MB i
+165 µs.
+
+Pomiar na kopii INTERMAX taty na Macu Maksa (12.12.2026: 31 846 wierszy, 94 896
+komórek wolnego tekstu, 360 868 słów). Imię z nazwiskiem, wyzwalacz z nazwiskiem,
+samo imię i samo nazwisko to wystąpienia znalezione regułą, a nie przejrzane
+ręcznie, więc dwa ostatnie są górnymi granicami:
+
+| | lista bez żargonu | lista z żargonem |
+|---|---|---|
+| słowa jako `[słowo]`, wszystkie kolumny | 10,9% | 5,2% |
+| opis technika: słowa jako `[słowo]` | 16,9% | 8,0% |
+| opis technika: komórki z `[słowo]` | 66,5% | 36,3% |
+| imię z nazwiskiem (25): w całości `[słowo]` | 24, 1 w części | 24, 1 w części |
+| wyzwalacz z nazwiskiem (3), samo imię (82), samo nazwisko (79) | 3, 82, 79 | 3, 82, 79 |
+| Wykonawca (28): `[słowo]`, choć powinien zostać | 4 | 4 |
+| ulica z `ADRES` z numerem domu (88): oba zostają | 0 | 0 |
+| inny wynik silnika ilości albo legendy (31 785 wierszy z datą) | 0 | 0 |
+| Kody czynności po masce (138) | 138 | 138 |
+| inny Kolor operatora, Wpis INTERMAX albo rodzaj zlecenia | 0 | 0 |
+
+Znane granice, w których nazwisko albo adres wychodzi, to przypadki tabeli w
+`tests/test_lista_dozwolonych_slow.py`: nazwisko, które jest zwykłym słowem, i
+imię, które jest zwykłym słowem, zapisane małą literą (`kowal`, `maja`), nazwa
+ulicy spoza TERYT zapisana małą literą przed numerem domu, a w Uwadze taty samo
+nazwisko i numer sklejony z nazwą ulicy (`Polnej5`).
+
 ## Konsekwencje
 
 - Reguła ma jedno miejsce w kodzie (`client_data`), a każdy producent woła
   jego strażnika; nowy rodzaj wysyłki dostaje go tak samo.
 - Wartości przeczytane przed startem tej pracy Centrum strażnik zna dopiero
   po ponownym odczycie pliku. Uwaga taty napisana zaraz po starcie Centrum
-  ma tylko maskowanie telefonów i ulic, tak jak Logi Urwanego Uruchomienia
-  (#845): start Centrum przepuszcza je przez strażnika przed plikiem i
+  ma tylko maskowanie telefonów i ulic oraz reguły imion i ulic listy
+  dozwolonych słów, a Logi Urwanego Uruchomienia tylko maskowanie telefonów i
+  ulic (#845): start Centrum przepuszcza je przez strażnika przed plikiem i
   wysyłką, także Logi zapisane, a niewysłane przez poprzednią pracę Centrum,
   ale zamyka je i wysyła, zanim ta praca Centrum przeczyta plik taty.
 - Strażnik maskuje ciąg słów wartości także z innymi znakami między nimi
@@ -365,8 +468,10 @@ Dlatego od 9.12.2026:
 - Czas strażnika zależy od długości tekstu, nie od liczby zapamiętanych
   wartości, więc pamięć po Diagnozie całego Rejestru (~31,7 tys. wierszy) nie
   spowalnia wysyłek (pomiar w PR #851).
-- Telefon w formie spoza tabeli niżej i ulica bez „ul.”, „os.”, „al.” ani
-  „pl.” wychodzą bez maskowania.
+- W tekście narzędzia telefon w formie spoza tabeli niżej i ulica bez „ul.”,
+  „os.”, „al.” ani „pl.” wychodzą bez maskowania. W komórce pliku taty ulicę
+  bez przedrostka łapie lista dozwolonych słów, gdy po słowie nazwy ulicy
+  stoi numer domu.
 
 ## Telefon: formy i znane granice
 
@@ -458,6 +563,22 @@ nie czyta.
   albo odrzucało, więc cennik taty, czyli stawki z wiersza 14, i cel łącza
   zewnętrznego wychodziły w całości, a odtworzeniu wystarczy skrót, bo Maks ma te
   same Wzorce.
+- **Wykrywacz imion zamiast listy dozwolonych słów (9.12.2026).** Na kopii
+  INTERMAX taty zabierał 0,02% słów, ale przepuszczał każdą ulicę z numerem
+  domu bez „ul.” (0 z 88) i każde nazwisko bez imienia przed nim (0 z 79).
+- **Lista samych słów dziedziny (9.12.2026).** Bez słownika polskiego
+  zabierała 79% słów opisów techników.
+- **Pamięć części wartości `ADRES` (9.12.2026).** Łapie tylko adresy
+  przeczytane w tej pracy Centrum, a nie ulicę, której pliki taty nie mają w
+  `ADRES`.
+- **Słowa `MIASTO` przeczytanych plików na liście (12.12.2026).** Na kopii
+  INTERMAX taty oszczędzały 40 z 360 868 słów, a 7 z 79 samych nazwisk wychodziło
+  jako nazwa miejscowości innego wiersza.
+- **Żargon w każdej wielkości liter (12.12.2026).** Dawał 6,8% zamiast 8,0%
+  słów opisów jako `[słowo]`, ale 3 z 25 wystąpień imienia z nazwiskiem
+  zostawały w części.
+- **Pełny słownik sjp.pl z biblioteką `spylls`.** 5,9 MB danych w repozytorium,
+  które tata klonuje, i 327 MB pamięci Centrum.
 - **Wzorzec z maską w miejscu zakazanej wartości (18.11.2026).** Zmieniony plik
   ma inne bajty i inny skrót niż Wzorzec taty, więc odtworzenie nie liczyłoby
   jego Wzorcem.

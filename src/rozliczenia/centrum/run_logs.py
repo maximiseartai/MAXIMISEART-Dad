@@ -13,9 +13,10 @@ from rozliczenia.centrum.contract import common as common_contract
 from rozliczenia.centrum.contract import diagnosis as diagnosis_contract
 from rozliczenia.centrum.contract import runs as runs_contract
 from rozliczenia.centrum.dad_actions import ButtonPressed, DadActions, StoredRunMode
-from rozliczenia.centrum.logged_input_copy import LoggedInputFile
+from rozliczenia.allowed_words import CellKind, CellVocabulary, allowed_cell, outgoing_where
+from rozliczenia.centrum.logged_input_copy import LoggedInputFile, LoggedText
 from rozliczenia.centrum.report_entering_logs import LoggedReports
-from rozliczenia.client_data import READ_VALUES
+from rozliczenia.client_data import READ_VALUES, ForbiddenValues
 from rozliczenia.domain import ProgressPhase, WorkerStatus
 from rozliczenia.efenix_checks import ListedRead
 from rozliczenia.efenix_pricing import OrderKind, OrderResult, PricingStopped, PricingSummary, StoppedOrder
@@ -94,12 +95,19 @@ class LoggedMessage(_Record):
     at_start: bool = Field(default=False, exclude_if=lambda at_start: not at_start)
 
     @classmethod
-    def of(cls, kind: Literal["stop", "warning"], message: Message, *, at_start: bool = False) -> LoggedMessage:
+    def of(
+        cls,
+        kind: Literal["stop", "warning"],
+        message: Message,
+        forbidden: ForbiddenValues | None,
+        *,
+        at_start: bool = False,
+    ) -> LoggedMessage:
         return cls(
             kind=kind,
             code=message.code,
             what=message.what,
-            where=message.where,
+            where=outgoing_where(message, forbidden),
             action=message.action,
             setting=message.setting,
             at_start=at_start,
@@ -217,7 +225,7 @@ class LoggedDiagnosis(_Record):
 
 class LoggedWholesale(_Record):
     row: int
-    operator: str | None
+    operator: LoggedText | None
 
 
 class LoggedEntries(_Record):
@@ -225,10 +233,13 @@ class LoggedEntries(_Record):
     without_entry: list[LoggedWholesale]
 
     @classmethod
-    def of(cls, summary: OrderingSummary) -> LoggedEntries:
+    def of(cls, summary: OrderingSummary, vocabulary: CellVocabulary) -> LoggedEntries:
         return cls(
             rows={operator: list(rows) for operator, rows in summary.entries.items()},
-            without_entry=[LoggedWholesale(row=row, operator=operator) for row, operator in summary.without_entry],
+            without_entry=[
+                LoggedWholesale(row=row, operator=None if operator is None else allowed_cell(vocabulary, operator, CellKind.ACTIVITIES))
+                for row, operator in summary.without_entry
+            ],
         )
 
 

@@ -853,7 +853,7 @@ def logs_text(outcome: Outcome[PricingSummary] | None, journal: bytes) -> str:
                 parts.append(LoggedWindowStop.of(facts).model_dump_json())
         if summary is not None:
             parts += [order.model_dump_json() for order in LoggedOrder.all_of(summary)]
-        parts += [LoggedMessage.of("warning", message).model_dump_json() for message in messages]
+        parts += [LoggedMessage.of("warning", message, None).model_dump_json() for message in messages]
     return "\n".join(parts)
 
 

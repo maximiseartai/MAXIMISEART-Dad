@@ -9,10 +9,13 @@ from typing import Annotated, Final, Literal, assert_never
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from rozliczenia.activity_legend import problem_text
+from rozliczenia.allowed_words import CellKind, CellVocabulary, allowed_cell
+from rozliczenia.centrum.logged_input_copy import LoggedText
 from rozliczenia.client_data import MASKS
 from rozliczenia.report_cells import ReportColumn
 from rozliczenia.report_entering import EnteringFacts, EnteringSummary
 from rozliczenia.worker_reports import (
+    JsonValue,
     AddBar,
     ConflictingVerdicts,
     FaultyDescription,
@@ -52,15 +55,15 @@ class LoggedReportEntry(_Record):
     number: str
     verdict: Literal["tak", "nie"] | None
     fault: VerdictFault | None
-    activities: str
+    activities: LoggedText
 
     @classmethod
-    def of(cls, entry: ReportEntry) -> LoggedReportEntry:
+    def of(cls, entry: ReportEntry, vocabulary: CellVocabulary) -> LoggedReportEntry:
         return cls(
             number=entry.number,
             verdict=None if entry.verdict is None else entry.verdict.value,
             fault=entry.fault,
-            activities=entry.activities,
+            activities=allowed_cell(vocabulary, entry.activities, CellKind.TEXT),
         )
 
     def entry(self) -> ReportEntry:
@@ -102,8 +105,21 @@ class _MailRecord(_Record):
     mail: LoggedMail
 
 
-def logged_mails(mails: WindowMails) -> list[LoggedMail]:
-    return [_MailRecord.model_validate({"mail": record}).mail for record in mails.log()]
+def logged_mails(mails: WindowMails, vocabulary: CellVocabulary) -> list[LoggedMail]:
+    return [_MailRecord.model_validate({"mail": _allowed_entries(record, vocabulary)}).mail for record in mails.log()]
+
+
+def _allowed_entries(record: Mapping[str, JsonValue], vocabulary: CellVocabulary) -> dict[str, JsonValue]:
+    entries = record.get("entries")
+    if not isinstance(entries, list):
+        return dict(record)
+    return {**record, "entries": [_allowed_activities(entry, vocabulary) for entry in entries]}
+
+
+def _allowed_activities(entry: JsonValue, vocabulary: CellVocabulary) -> JsonValue:
+    if not isinstance(entry, dict) or not isinstance(activities := entry.get("activities"), str):
+        return entry
+    return {**entry, "activities": allowed_cell(vocabulary, activities, CellKind.TEXT)}
 
 
 def window_mails(logged: Iterable[LoggedMail]) -> WindowMails:
@@ -182,17 +198,23 @@ class LoggedOwnEntry(_Record):
     day: date
     worker: str
     column: ReportColumn
-    value: str
+    value: LoggedText
 
     @classmethod
-    def of(cls, key: OrderKey, column: ReportColumn, value: str) -> LoggedOwnEntry:
-        return cls(number=int(key.number), day=key.day, worker=key.worker, column=column, value=value)
+    def of(cls, key: OrderKey, column: ReportColumn, value: str, vocabulary: CellVocabulary) -> LoggedOwnEntry:
+        return cls(
+            number=int(key.number),
+            day=key.day,
+            worker=key.worker,
+            column=column,
+            value=allowed_cell(vocabulary, value, CellKind.TEXT),
+        )
 
 
 class LoggedManualProblem(_Record):
     kind: Literal["manual_difference"]
     cell: LoggedOwnEntry
-    manual: str
+    manual: LoggedText
 
 
 LoggedProblem = Annotated[
@@ -206,7 +228,7 @@ LoggedProblem = Annotated[
 ]
 
 
-def _problem(problem: ReportProblem) -> LoggedProblem:
+def _problem(problem: ReportProblem, vocabulary: CellVocabulary) -> LoggedProblem:
     match problem:
         case UnreadableSubject():
             return LoggedSubjectProblem(
@@ -235,7 +257,7 @@ def _problem(problem: ReportProblem) -> LoggedProblem:
                 worker=problem.worker,
                 day=problem.day,
                 number=problem.number,
-                entries=[LoggedReportEntry.of(entry) for entry in problem.entries],
+                entries=[LoggedReportEntry.of(entry, vocabulary) for entry in problem.entries],
             )
         case UnknownNumber():
             return LoggedOrderProblem(
@@ -265,8 +287,9 @@ def _problem(problem: ReportProblem) -> LoggedProblem:
                 bar=problem.bar,
             )
         case ManualDifference():
-            cell = LoggedOwnEntry.of(problem.key, problem.column, problem.reported)
-            return LoggedManualProblem(kind="manual_difference", cell=cell, manual=problem.manual)
+            cell = LoggedOwnEntry.of(problem.key, problem.column, problem.reported, vocabulary)
+            manual = allowed_cell(vocabulary, problem.manual, CellKind.TEXT)
+            return LoggedManualProblem(kind="manual_difference", cell=cell, manual=manual)
         case FaultyDescription():
             return LoggedDescriptionProblem(
                 kind="faulty_description",
@@ -283,7 +306,7 @@ class LoggedChange(_Record):
     sheet: str
     row: int
     column: ReportColumn
-    value: str
+    value: LoggedText
 
 
 class LoggedMove(_Record):
@@ -299,7 +322,7 @@ class LoggedAdded(_Record):
     worker: str
     number: int
     successful: Literal["tak", "nie"]
-    completed: str | None
+    completed: LoggedText | None
 
 
 class LoggedRequestedEntry(_Record):
@@ -308,18 +331,18 @@ class LoggedRequestedEntry(_Record):
     day: date
     number: str
     verdict: Literal["tak", "nie"]
-    activities: str
+    activities: LoggedText
     at: datetime
 
     @classmethod
-    def of(cls, decision: RequestedEntry) -> LoggedRequestedEntry:
+    def of(cls, decision: RequestedEntry, vocabulary: CellVocabulary) -> LoggedRequestedEntry:
         return cls(
             mail=decision.mail.digest,
             worker=decision.worker,
             day=decision.day,
             number=decision.number,
             verdict=decision.verdict.value,
-            activities=decision.activities,
+            activities=allowed_cell(vocabulary, decision.activities, CellKind.TEXT),
             at=decision.at,
         )
 
@@ -379,21 +402,28 @@ class LoggedReports(_Record):
     written: int | None
 
     @classmethod
-    def of(cls, facts: EnteringFacts, written: int | None) -> LoggedReports:
+    def of(cls, facts: EnteringFacts, written: int | None, vocabulary: CellVocabulary) -> LoggedReports:
         return cls(
             today=facts.today,
             rollout_before=facts.rollout_before,
             rollout=facts.rollout,
             closed=list(facts.closed),
             skipped=facts.skipped,
-            mails=logged_mails(facts.mails),
-            problems=[_problem(problem) for problem in facts.problems],
+            mails=logged_mails(facts.mails, vocabulary),
+            problems=[_problem(problem, vocabulary) for problem in facts.problems],
             changes=[
-                LoggedChange(sheet=change.order.sheet, row=change.order.row, column=change.column, value=change.value)
+                LoggedChange(
+                    sheet=change.order.sheet,
+                    row=change.order.row,
+                    column=change.column,
+                    value=allowed_cell(vocabulary, change.value, CellKind.TEXT),
+                )
                 for change in facts.changes
             ],
-            memory_before=[LoggedOwnEntry.of(entry.key, entry.column, entry.value) for entry in facts.memory_before],
-            kept=[LoggedOwnEntry.of(kept.key, kept.column, kept.reported) for kept in facts.kept],
+            memory_before=[
+                LoggedOwnEntry.of(entry.key, entry.column, entry.value, vocabulary) for entry in facts.memory_before
+            ],
+            kept=[LoggedOwnEntry.of(kept.key, kept.column, kept.reported, vocabulary) for kept in facts.kept],
             moves=[
                 LoggedMove(sheet=move.order.sheet, row=move.order.row, day=move.day, worker=move.worker)
                 for move in facts.moves
@@ -406,26 +436,26 @@ class LoggedReports(_Record):
                     worker=added.worker,
                     number=int(added.number),
                     successful=Verdict(added.successful).value,
-                    completed=added.completed,
+                    completed=None if added.completed is None else allowed_cell(vocabulary, added.completed, CellKind.TEXT),
                 )
                 for added in facts.added
             ],
             orderless=[
                 LoggedOrderless(sheet=found.sheet, number=int(found.number), day=found.day) for found in facts.orderless
             ],
-            requested=[LoggedRequestedEntry.of(decision) for decision in facts.requested],
+            requested=[LoggedRequestedEntry.of(decision, vocabulary) for decision in facts.requested],
             written=written,
         )
 
     @classmethod
-    def of_run(cls, summary: EnteringSummary | None, facts: object) -> LoggedReports | None:
+    def of_run(cls, summary: EnteringSummary | None, facts: object, vocabulary: CellVocabulary) -> LoggedReports | None:
         match summary, facts:
             case EnteringSummary() as done, _:
-                return cls.of(done.facts, done.written)
+                return cls.of(done.facts, done.written, vocabulary)
             case _, EnteringSummary() as done:
-                return cls.of(done.facts, done.written)
+                return cls.of(done.facts, done.written, vocabulary)
             case _, EnteringFacts() as stopped:
-                return cls.of(stopped, None)
+                return cls.of(stopped, None, vocabulary)
             case _:
                 return None
 

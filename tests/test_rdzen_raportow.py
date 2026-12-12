@@ -79,6 +79,7 @@ from rozliczenia.worker_reports import (
     reminder_text,
 )
 from rozliczenia.worker_reports.reasons import note, overtaken, reason, subject_fault
+from tests.fixtures.lista_slow import Z_WYDANIA
 from tests.fixtures.expect import assert_expected
 from tests.fixtures.odczyty_maili import mails as window_mails, report, stranger, unreadable
 from tests.fixtures.pamiec_wpisania import Given, enter_reports, reminders_due
@@ -2417,7 +2418,7 @@ def test_przy_dwoch_wpisach_zlecenia_wygrywa_pozniejszy_mail_w_kazdej_kolejnosci
         CellChange(ROW, ReportColumn.SUCCESSFUL, "nie"),
         CellChange(ROW, ReportColumn.COMPLETED, "klient nieobecny"),
     )
-    assert [read.mail for read in logged_mails(outcome.mails)] == [earlier.id.digest, later.id.digest]
+    assert [read.mail for read in logged_mails(outcome.mails, Z_WYDANIA)] == [earlier.id.digest, later.id.digest]
 
 
 @pytest.mark.parametrize(
@@ -2516,7 +2517,7 @@ def test_raport_z_dnia_spoza_dni_otwartych_jest_pomijany_po_cichu(
     assert replace(outcome, mails=window_mails(), said=frozenset()) == ReportsOutcome(
         (), (), (), window_mails(), OwnEntries.EMPTY, (), (), (), frozenset()
     )
-    assert [type(read) for read in logged_mails(outcome.mails)] == ([LoggedReportMail] if closed else [])
+    assert [type(read) for read in logged_mails(outcome.mails, Z_WYDANIA)] == ([LoggedReportMail] if closed else [])
 
 
 def test_raport_z_ostatniego_dnia_poprzedniego_okresu_wpisuje_sie_dopoki_okres_nie_ma_pliku_zbiorczego() -> None:
@@ -3512,7 +3513,7 @@ def test_numery_z_przykladu_nie_daja_wpisu_ani_problemu_nawet_gdy_sa_zleceniami(
 
     assert outcome.changes == _both(ROW, "tak", "inst20m")
     assert _problems(outcome) == ()
-    assert [entry.number for read in logged_mails(outcome.mails) if isinstance(read, LoggedReportMail) for entry in read.entries] == [
+    assert [entry.number for read in logged_mails(outcome.mails, Z_WYDANIA) if isinstance(read, LoggedReportMail) for entry in read.entries] == [
         "40000001"
     ]
 
@@ -3706,7 +3707,7 @@ def test_literowka_w_roku_tematu_daje_dzien_z_tym_dniem_i_miesiacem_w_granicach_
     outcome = enter_reports(_inputs([mail], [order], today=max(day, arrived.date()), rollout=day))
 
     assert outcome.changes == _both(ROW, "tak", "wymiana routera")
-    assert [found.day for found in logged_mails(outcome.mails) if isinstance(found, LoggedReportMail)] == [day]
+    assert [found.day for found in logged_mails(outcome.mails, Z_WYDANIA) if isinstance(found, LoggedReportMail)] == [day]
 
 
 def test_29_lutego_z_innego_roku_przestepnego_daje_29_lutego_roku_przestepnego_w_granicach() -> None:
@@ -3714,7 +3715,7 @@ def test_29_lutego_z_innego_roku_przestepnego_daje_29_lutego_roku_przestepnego_w
 
     outcome = enter_reports(_inputs([mail], [_order(day=date(2028, 2, 29))], today=date(2028, 3, 10), rollout=date(2028, 2, 1)))
 
-    assert [found.day for found in logged_mails(outcome.mails) if isinstance(found, LoggedReportMail)] == [date(2028, 2, 29)]
+    assert [found.day for found in logged_mails(outcome.mails, Z_WYDANIA) if isinstance(found, LoggedReportMail)] == [date(2028, 2, 29)]
     assert outcome.changes == _both(ROW, "tak", "wymiana routera")
 
 
@@ -3727,7 +3728,7 @@ def test_29_lutego_bez_roku_przestepnego_w_granicach_zostaje_z_tematu(subject: s
 
     outcome = enter_reports(_inputs([mail], [_order()], rollout=date(2024, 1, 1)))
 
-    assert [found.day for found in logged_mails(outcome.mails) if isinstance(found, LoggedReportMail)] == [date(2024, 2, 29)]
+    assert [found.day for found in logged_mails(outcome.mails, Z_WYDANIA) if isinstance(found, LoggedReportMail)] == [date(2024, 2, 29)]
 
 
 @st.composite
@@ -3784,7 +3785,7 @@ def test_wlasnosc_temat_z_dniem_i_innymi_slowami_liczy_sie_za_ten_sam_dzien_z_te
     assume(expected)
     inputs = _inputs([_mail(JAN, subject + words, TEXT, arrived)], [], today=arrived.date() + timedelta(days=62), rollout=date(1000, 1, 1))
 
-    read = [(found.fault, found.day) for found in logged_mails(enter_reports(inputs).mails) if isinstance(found, LoggedUnreadableMail)]
+    read = [(found.fault, found.day) for found in logged_mails(enter_reports(inputs).mails, Z_WYDANIA) if isinstance(found, LoggedUnreadableMail)]
 
     assert read == [(SubjectFault.OTHER_WORDS, *expected)]
 
@@ -3810,7 +3811,7 @@ def _days_read(subject: str, arrived: datetime) -> list[date]:
     ``_AFTER`` po dniu przyjścia, więc pusta lista to tylko 29 lutego z roku spoza okna."""
 
     inputs = _inputs([_mail(JAN, subject, TEXT, arrived)], [], today=arrived.date() + timedelta(days=62), rollout=date(1000, 1, 1))
-    return [found.day for found in logged_mails(enter_reports(inputs).mails) if isinstance(found, LoggedReportMail)]
+    return [found.day for found in logged_mails(enter_reports(inputs).mails, Z_WYDANIA) if isinstance(found, LoggedReportMail)]
 
 
 @pytest.mark.parametrize(
@@ -4049,7 +4050,7 @@ def test_o_wpisie_na_zyczenie_raportow_z_bledem_tematu_decyduje_najpozniejszy_ma
 def _entries_of(text: str) -> tuple[ReportEntry, ...]:
     """Wpisy Raportu wykonawcy z dnia ``DAY`` z treścią ``text``, jak je czyta rdzeń."""
 
-    [read] = logged_mails(enter_reports(_inputs([_mail(JAN, SUBJECT, text)], TWO_ORDERS)).mails)
+    [read] = logged_mails(enter_reports(_inputs([_mail(JAN, SUBJECT, text)], TWO_ORDERS)).mails, Z_WYDANIA)
     assert isinstance(read, LoggedReportMail), read
     return tuple(entry.entry() for entry in read.entries)
 
@@ -4729,7 +4730,7 @@ def test_dwa_nieczytelne_tematy_z_jednym_message_id_chwila_i_powodem_rozstrzygaj
     outcomes = [enter_reports(_inputs(order, [_order()])) for order in (mails, mails[::-1])]
 
     assert outcomes[0] == outcomes[1]
-    assert [read.numbers for read in logged_mails(outcomes[0].mails) if isinstance(read, LoggedUnreadableMail)] == [
+    assert [read.numbers for read in logged_mails(outcomes[0].mails, Z_WYDANIA) if isinstance(read, LoggedUnreadableMail)] == [
         ["40000001"],
         ["40000002"],
     ]
@@ -4779,7 +4780,7 @@ def test_dwa_nieczytelne_tematy_z_jednym_message_id_i_chwila_przyjscia_daja_ten_
     outcomes = [enter_reports(_inputs(order, [_order()])) for order in (mails, mails[::-1])]
 
     assert outcomes[0] == outcomes[1]
-    assert {read.fault for read in logged_mails(outcomes[0].mails) if isinstance(read, LoggedUnreadableMail)} == {
+    assert {read.fault for read in logged_mails(outcomes[0].mails, Z_WYDANIA) if isinstance(read, LoggedUnreadableMail)} == {
         SubjectFault.NO_YEAR,
         SubjectFault.YEAR_DIGITS,
     }

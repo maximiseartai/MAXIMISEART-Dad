@@ -84,7 +84,9 @@ from rozliczenia.centrum.tool_update import ToolClone
 from rozliczenia.centrum.tool_updates import GuardianLauncher, ToolUpdates, tool_update_router
 from rozliczenia.centrum.version import SERVICE, short_commit
 from rozliczenia.centrum.work import CentrumWork
+from rozliczenia.allowed_words import listed_people
 from rozliczenia.client_data import empty_memory
+from rozliczenia.worker_list import WorkerList
 from rozliczenia.dad_files import DadFiles
 from rozliczenia.file_state import path_state
 from rozliczenia.run_context import RunContexts, TemplateCheck, check_on_disk
@@ -348,7 +350,17 @@ def create_app(
     include(ALWAYS, run_cards_router(cards))
     include(ALWAYS, notifications_router(notifications))
     include(
-        ALWAYS, dad_notes_router(work, cases, outbox, box, surroundings.tool_freshness.local, history.runs, comments.link)
+        ALWAYS,
+        dad_notes_router(
+            work,
+            cases,
+            outbox,
+            box,
+            surroundings.tool_freshness.local,
+            history.runs,
+            comments.link,
+            lambda: _listed_people(settings.snapshot()),
+        ),
     )
     include(CentrumFunction.METRICS, metrics_router(history, today))
     include(
@@ -385,6 +397,11 @@ class _Frontend(StaticFiles):
         # ZEWNĘTRZNE: plik bez Cache-Control przeglądarka bierze z pamięci bez pytania serwera, dopóki uznaje go za świeży heurystycznie z Last-Modified (RFC 9111 §4.2.2)
         response.headers["Cache-Control"] = "no-cache"
         return response
+
+
+def _listed_people(snapshot: SettingsSnapshot) -> tuple[tuple[str, ...], ...]:
+    workers = snapshot.workers.counted_or_unreadable()
+    return listed_people(workers) if isinstance(workers, WorkerList) else ()
 
 
 def _short(commit: str | None) -> str | None:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from rozliczenia.allowed_words import CellVocabulary
 from typing import Final
 
 from rozliczenia import efenix_messages, efenix_process
@@ -63,7 +64,7 @@ def _notes(summary: PricingSummary) -> list[runs_contract.OrderNotes]:
     ]
 
 
-def _logs(summary: PricingSummary | None, facts: object) -> ProcessLogs:
+def _logs(summary: PricingSummary | None, facts: object, _vocabulary: CellVocabulary) -> ProcessLogs:
     stopped = facts if isinstance(facts, PricingStopped) else None
     priced = summary if stopped is None else stopped.summary
     return ProcessLogs(

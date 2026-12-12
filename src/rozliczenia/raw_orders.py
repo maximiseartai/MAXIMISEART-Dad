@@ -926,6 +926,17 @@ def _order(row: RowFacts, columns: OrderColumns, offset: int) -> RawOrder | Unda
     )
 
 
+def known_operator(text: str) -> bool:
+    operator = _operator(text)
+    return operator in _OPERATOR_COLORS or operator in _ENTRY_RULES
+
+
+OPERATOR_TEXTS: Final = (
+    *(operator for operator in _OPERATOR_COLORS if operator is not None),
+    *(text for rule in _ENTRY_RULES.values() for text in (rule.operator, rule.devices, rule.suffix)),
+)
+
+
 def _operator(text: str) -> str:
     """Nazwa operatora z ``CZYNNOŚCI`` jak ``folded_name``, a do tego bez dopisku ``S.A.``: ``Netia S.A.`` i ``NetiaSA`` to ``netia``."""
 

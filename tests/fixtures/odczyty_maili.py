@@ -17,10 +17,11 @@ from rozliczenia.centrum.report_entering_logs import (
     window_mails,
 )
 from rozliczenia.worker_reports import MailId, ReportEntry, SubjectFault, WindowMails
+from tests.fixtures.lista_slow import Z_WYDANIA
 
 
 def report(mail: MailId, arrived: datetime, worker: str, day: date, entries: Iterable[ReportEntry]) -> LoggedReportMail:
-    logged = [LoggedReportEntry.of(entry) for entry in entries]
+    logged = [LoggedReportEntry.of(entry, Z_WYDANIA) for entry in entries]
     return LoggedReportMail(kind="report", mail=mail.digest, arrived=arrived, worker=worker, day=day, entries=logged)
 
 
@@ -36,7 +37,7 @@ def unreadable(
         fault=fault,
         numbers=sorted({entry.number for entry in found}),
         day=day,
-        entries=[LoggedReportEntry.of(entry) for entry in found],
+        entries=[LoggedReportEntry.of(entry, Z_WYDANIA) for entry in found],
     )
 
 
