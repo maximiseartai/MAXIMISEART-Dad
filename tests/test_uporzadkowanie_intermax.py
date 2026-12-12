@@ -1229,7 +1229,7 @@ def test_wiersz_z_sama_wartoscia_pod_wklejeniem_to_zlecenie_bez_daty_z_wierszem_
         stop = _stop(_run(tmp_path))
 
     assert (stop.message.code, stop.stop_kind) == ("SUROWE_ZLECENIE_BEZ_DATY", "for_tata")
-    assert stop.message.where.endswith(f"komórka C{stray}")
+    assert stop.message.shown_where.endswith(f"komórka C{stray}")
 
 
 def test_atrapa_stawia_pusty_wiersz_taty_nad_wskazanym_zleceniem_wklejenia_i_ramke_piec_wierszy_pod_wklejeniem(
@@ -1310,7 +1310,7 @@ def test_surowe_zlecenie_bez_wykonawcy_to_zatrzymanie_dla_taty_z_wierszem_i_kolu
 
     assert (stop.message.code, stop.stop_kind) == ("SUROWE_ZLECENIE_BEZ_WYKONAWCY", "for_tata")
     assert f"w wierszu {layout.first_raw} nie ma Wykonawcy w kolumnie {column}." in stop.message.what
-    assert stop.message.where.endswith(f"komórka {column}{layout.first_raw}")
+    assert stop.message.shown_where.endswith(f"komórka {column}{layout.first_raw}")
     assert stop.message.action.startswith(f"Wpisz Wykonawcę w komórce {column}{layout.first_raw}")
     _without_order_data(stop.message, layout.raw)
 
@@ -1330,7 +1330,7 @@ def test_zlecenie_bez_daty_we_wklejeniu_z_kilku_dni_to_najpierw_brak_daty(tmp_pa
         stop = _stop(_run(tmp_path))
 
     assert stop.message.code == "SUROWE_ZLECENIE_BEZ_DATY"
-    assert stop.message.where.endswith(f"komórka C{layout.first_raw + 2}")
+    assert stop.message.shown_where.endswith(f"komórka C{layout.first_raw + 2}")
 
 
 def test_przesuniety_pierwszy_wiersz_bez_daty_wskazuje_kolumne_a(tmp_path: Path) -> None:
@@ -1341,7 +1341,7 @@ def test_przesuniety_pierwszy_wiersz_bez_daty_wskazuje_kolumne_a(tmp_path: Path)
         stop = _stop(_run(tmp_path))
 
     assert stop.message.code == "SUROWE_ZLECENIE_BEZ_DATY"
-    assert stop.message.where.endswith(f"komórka A{layout.first_raw}")
+    assert stop.message.shown_where.endswith(f"komórka A{layout.first_raw}")
 
 
 def test_wklejenie_z_kilku_dni_to_zatrzymanie_dla_taty_z_dniami(tmp_path: Path) -> None:
@@ -1357,7 +1357,7 @@ def test_wklejenie_z_kilku_dni_to_zatrzymanie_dla_taty_z_dniami(tmp_path: Path) 
 
     assert (stop.message.code, stop.stop_kind) == ("WKLEJENIE_Z_KILKU_DNI", "for_tata")
     assert "26.10.2026, 27.10.2026" in stop.message.what
-    assert stop.message.where.endswith(f"wiersze {layout.first_raw}–{layout.first_raw + 2}")
+    assert stop.message.shown_where.endswith(f"wiersze {layout.first_raw}–{layout.first_raw + 2}")
     assert stop.message.action == (
         "Zostaw na dole arkusza zleceń zlecenia jednego dnia, a pozostałe usuń. Zapisz i zamknij INTERMAX i uruchom "
         "ponownie, a następny dzień wklej i uporządkuj osobno."
@@ -1376,7 +1376,7 @@ def test_surowe_zlecenia_w_dwoch_arkuszach_to_zatrzymanie_dla_taty_z_nazwami_ark
         stop = _stop(_run(tmp_path))
 
     assert (stop.message.code, stop.stop_kind) == ("SUROWE_ZLECENIA_W_KILKU_ARKUSZACH", "for_tata")
-    assert stop.message.where.endswith(f"arkusze ZLECENIA OD 08_11_2021, {ORDER_SHEET}")
+    assert stop.message.shown_where.endswith(f"arkusze ZLECENIA OD 08_11_2021, {ORDER_SHEET}")
     _without_order_data(stop.message, layout.raw)
 
 
@@ -1401,7 +1401,7 @@ def test_surowe_zlecenia_nad_uporzadkowanym_wierszem_to_zatrzymanie_dla_taty(tmp
     assert f"Wiersz {last_raw} wygląda jak wklejone zlecenie, ale stoi nad uporządkowanym wierszem {last_raw + 2}." in (
         stop.message.what
     )
-    assert stop.message.where.endswith(f"arkusz {ORDER_SHEET}, wiersz {last_raw}")
+    assert stop.message.shown_where.endswith(f"arkusz {ORDER_SHEET}, wiersz {last_raw}")
     assert stop.message.action == (
         "Przenieś wklejone zlecenia na dół arkusza zleceń, pod ostatni uporządkowany wiersz. Jeśli wiersz "
         f"{last_raw} jest już uporządkowany, nadaj mu czcionkę Calibri 8. Zapisz i zamknij INTERMAX i uruchom ponownie."
@@ -1433,7 +1433,7 @@ def test_bez_wklejenia_wiersz_z_wygladem_z_aplikacji_wysoko_w_ostatnim_dniu_zatr
         stop = _stop(_run(tmp_path))
 
     assert stop.message.code == "SUROWE_ZLECENIA_NAD_UPORZADKOWANYMI"
-    assert stop.message.where.endswith("wiersz 2")
+    assert stop.message.shown_where.endswith("wiersz 2")
 
 
 def test_pojedyncze_wiersze_wczesniejszych_dni_miedzy_dniami_nie_koncza_przegladu(tmp_path: Path) -> None:
@@ -1461,7 +1461,7 @@ def test_wiersz_z_wygladem_z_aplikacji_w_poprzednim_dniu_zatrzymuje_tylko_tuz_na
 
     if stops:
         assert _stop(outcome).message.code == "SUROWE_ZLECENIA_NAD_UPORZADKOWANYMI"
-        assert _stop(outcome).message.where.endswith(f"wiersz {strange}")
+        assert _stop(outcome).message.shown_where.endswith(f"wiersz {strange}")
     else:
         assert _ordered(outcome).order_count == len(layout.raw)
 
@@ -1478,7 +1478,7 @@ def test_drugie_wklejenie_tego_samego_dnia_mowi_ze_dzien_jest_uporzadkowany_i_ni
     assert (stop.message.code, stop.stop_kind) == ("DZIEN_JUZ_UPORZADKOWANY", "for_tata")
     assert stop.message.what == "Dzień 26.10.2026 jest już uporządkowany. INTERMAX nie został zmieniony."
     assert stop.message.action == "Nowe zlecenia na ten dzień dopisz ręcznie, a wklejone usuń."
-    assert stop.message.where.endswith(f"wklejone wiersze {first_raw}–{first_raw + len(layout.raw) - 1}")
+    assert stop.message.shown_where.endswith(f"wklejone wiersze {first_raw}–{first_raw + len(layout.raw) - 1}")
     _without_order_data(stop.message, layout.raw)
 
 

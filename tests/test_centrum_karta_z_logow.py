@@ -813,7 +813,7 @@ def test_zero_zlecen_przed_zamknieciem_centrum_nie_ostrzega(tmp_path: Path) -> N
 def test_komunikat_bez_sekcji_ustawien_i_spoza_startu_ma_w_pliku_logow_tylko_pola_sprzed_nich() -> None:
     message = EngineMessage.to_maintainer("BRAK_WZORCA", "Co.", "Gdzie.")
 
-    assert set(json.loads(LoggedMessage.of("warning", message).model_dump_json())) == {"kind", "code", "what", "where", "action"}
+    assert set(json.loads(LoggedMessage.of("warning", message, None).model_dump_json())) == {"kind", "code", "what", "where", "action"}
 
 
 def test_regul_ilosci_i_legendy_z_logow_ktore_nie_sa_tekstem_json_nie_da_sie_odczytac() -> None:

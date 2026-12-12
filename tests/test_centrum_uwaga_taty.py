@@ -31,7 +31,7 @@ from tests.fixtures.centrum_intermax import ordering_centrum
 from tests.fixtures.centrum_processes import preparing_centrum, run_to_end, settling_centrum, stopped_for_maks
 from tests.fixtures.potomne import wait_for
 from atrapy.preparation import PERIOD, default_register_rows, paste_raw_orders, register_order
-from atrapy.settlement import write_quantity_source
+from atrapy.settlement import write_quantity_source, write_worker_list
 
 TITLE = "Plik zbiorczy otwiera się długo"
 BODY = "Od wczoraj Excel myśli przy nim minutę.\nInne pliki otwierają się od razu."
@@ -162,6 +162,25 @@ def test_uwaga_z_adresem_z_rejestru_telefonem_i_ulica_wychodzi_zamaskowana_z_uwa
     )
 
 
+def test_uwaga_z_imieniem_i_nazwiskiem_i_ulica_z_numerem_wychodzi_z_maska_slowa_a_wykonawca_z_listy_zostaje(
+    tmp_path: Path,
+) -> None:
+    started = centrum_with_key(tmp_path)
+    write_worker_list(started.tool.worker_list)
+    text = {"title": "Dzwonił klient Zenon Pstrągowicz", "body": "Adrian Testowy był u klienta przy Polnej 5, wymiana routera."}
+
+    draft = started.client.post("/api/dad-notes/draft", json=text)
+    sent = started.client.post("/api/dad-notes", json=text)
+
+    assert sent.json() == {"state": "sent"}
+    [issue] = dad_note_issues(started)
+    assert draft.json() == {"title": issue.title, "body": issue.body, "shown_body": issue.body}
+    assert (issue.title, issue.body) == (
+        "Dzwonił klient [słowo] [słowo]",
+        f"Adrian Testowy był u klienta przy [słowo] 5, wymiana routera.\n\n{VERSION_LINE}",
+    )
+
+
 def test_uwaga_po_uporzadkowaniu_intermax_nie_wynosi_adresu_ani_numeru_umowy_z_wklejonych_wierszy(tmp_path: Path) -> None:
     started = ordering_centrum(tmp_path)
     write_report_key(ToolDirectory(tmp_path))
@@ -198,6 +217,7 @@ def test_po_uporzadkowaniu_intermax_uwaga_zna_adres_przesunietego_wiersza_a_slow
 
 
 READ_ADDRESS = "Syntetyczna Opalowa 3/8"
+UNREAD_SHOWN = {READ_ADDRESS: "Syntetyczna [słowo] 3/8", "Ulica 104": "Ulica 104"}
 
 
 def first_line_of_draft(client: TestClient, body: str) -> str:
@@ -260,7 +280,7 @@ def test_adres_z_pliku_przeczytanego_bez_uruchomienia_tez_wychodzi_w_uwadze_zama
     read()
     after = first_line_of_draft(client, body)
 
-    assert (before, after) == (body, "Klient [adres] dzwonił")
+    assert (before, after) == (f"Klient {UNREAD_SHOWN[address]} dzwonił", "Klient [adres] dzwonił")
 
 
 def assert_nothing_sent(started: Centrum, tmp_path: Path) -> None:

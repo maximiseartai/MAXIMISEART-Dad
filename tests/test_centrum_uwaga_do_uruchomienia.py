@@ -348,7 +348,7 @@ def test_komentarz_do_usunietego_issue_uwagi_kolejka_porzuca_raz_i_wiecej_o_nie_
     [issue] = box(centrum).issues_with("uwaga-taty")
     assert wait_for(lambda: len(queued(centrum)) == 2)
     [comment] = queued(centrum, "uwaga-taty")
-    assert centrum.client.post("/api/dad-notes", json={"title": "Inna Uwaga"}).json() == {"state": "sent"}
+    assert centrum.client.post("/api/dad-notes", json={"title": "Druga Uwaga"}).json() == {"state": "sent"}
     remove_report_key(centrum.client, centrum.tool)
     behind = centrum.client.post("/api/dad-notes", json={"title": "Uwaga za komentarzem"})
     assert behind.json() == QUEUED_FOR_KEY
@@ -360,7 +360,7 @@ def test_komentarz_do_usunietego_issue_uwagi_kolejka_porzuca_raz_i_wiecej_o_nie_
     with centrum.client:
         assert wait_for(lambda: logs_sent(centrum, run_id)), "Logi nie dotarły po ponownym starcie"
         assert wait_for(lambda: queued(centrum) == []), "kolejka nie wysłała wszystkiego po komentarzu do usuniętej Uwagi"
-    assert [note.title for note in box(centrum).issues_with("uwaga-taty")] == ["Inna Uwaga", "Uwaga za komentarzem"]
+    assert [note.title for note in box(centrum).issues_with("uwaga-taty")] == ["Druga Uwaga", "Uwaga za komentarzem"]
 
     centrum.restart()
     with centrum.client:

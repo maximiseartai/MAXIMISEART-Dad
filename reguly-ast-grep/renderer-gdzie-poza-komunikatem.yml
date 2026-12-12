@@ -1,0 +1,32 @@
+id: renderer-gdzie-poza-komunikatem
+language: python
+severity: error
+message: >-
+  Gdzie Komunikatu nie renderuj funkcją shown z własną funkcją cytatu: tacie pokazuje go Message.shown_where, a do
+  Logów, Zgłoszenia i Diagnozy daje rozliczenia.allowed_words.outgoing_where, który przepuszcza przez listę
+  dozwolonych słów każdą komórkę Cited i każdą część z cudzysłowem
+files:
+  - src/**/*.py
+metadata:
+  przypadki:
+    - 2644/W2/r3
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^shown$'
+          - kind: attribute
+            has:
+              field: attribute
+              regex: '^shown$'
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          kind: attribute
+          has:
+            field: attribute
+            regex: '^where$'

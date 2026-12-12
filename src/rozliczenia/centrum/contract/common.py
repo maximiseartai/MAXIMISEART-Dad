@@ -46,7 +46,7 @@ class Message(Model):
 
     @classmethod
     def of(cls, message: ProcessMessage) -> Message:
-        return cls(what=message.what, where=message.where, action=message.action, setting=message.setting)
+        return cls(what=message.what, where=message.shown_where, action=message.action, setting=message.setting)
 
 
 WaitsFor = Literal["internet", "key"]

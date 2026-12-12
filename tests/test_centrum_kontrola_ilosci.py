@@ -6,6 +6,7 @@ from datetime import datetime, time, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import threading
 from dataclasses import replace
@@ -116,8 +117,8 @@ def expected_body(run_id: str) -> str:
         "### URZĄDZENIA `fut`\n"
         "\n"
         f"{DIFFERENCES_HEADER}"
-        "| Q | 1 | nieliczbowa | (puste) | `pr` | czw 14 | 1 |\n"
-        "| S | 1 | nieliczbowa | (puste) | `pr` | czw 14 | 1 |\n"
+        "| Q | 1 | nieliczbowa | (puste) | `[słowo]` | czw 14 | 1 |\n"
+        "| S | 1 | nieliczbowa | (puste) | `[słowo]` | czw 14 | 1 |\n"
         "\n"
         "### URZĄDZENIA `nokia zte 3*fut`\n"
         "\n"
@@ -127,12 +128,12 @@ def expected_body(run_id: str) -> str:
         "### URZĄDZENIA `technicolor`\n"
         "\n"
         f"{DIFFERENCES_HEADER}"
-        "| AK | 1 | 0 | (puste) | `pr` | śr 12 | 1 |\n"
+        "| AK | 1 | 0 | (puste) | `[słowo]` | śr 12 | 1 |\n"
         "\n"
         "### URZĄDZENIA `usterka`\n"
         "\n"
         f"{DIFFERENCES_HEADER}"
-        "| N | 0 | 45 | (puste) | `pr` | pt 16 | 1 |\n"
+        "| N | 0 | 45 | (puste) | `[słowo]` | pt 16 | 1 |\n"
         "\n"
         "## Wiersze bez reguły\n"
         "\n"
@@ -262,6 +263,7 @@ FORBIDDEN = (
     "13:45",
 )
 ALLOWED = ("ZNACZNIK-UMOWA", "ZNACZNIK-URZADZENIA", "ZNACZNIK-CZYNNOSCI")
+ALLOWED_WORDS = ("u [słowo]-[słowo]", "nokia [słowo]-[słowo]", "`[słowo]-[słowo]`")
 CLOCK_START_WITHOUT_FORBIDDEN = datetime.combine(TODAY, time(12, 7), timezone.utc)
 
 
@@ -276,8 +278,9 @@ def test_kontrola_ilosci_nie_ma_adresu_numerow_wykonawcy_daty_ani_opisu_technika
     issue = sent_check(centrum)
     sent = issue.title + issue.body + "".join(issue.comments)
     assert [marker for marker in FORBIDDEN if marker in sent] == []
-    assert all(marker in sent for marker in ALLOWED)
-    assert "| V | 1 | nieliczbowa | `ZNACZNIK-CZYNNOSCI` | `u ZNACZNIK-UMOWA` | śr 13 | 1 |" in sent
+    assert [marker for marker in ALLOWED if marker in sent] == []
+    assert all(marker in sent for marker in ALLOWED_WORDS)
+    assert "| V | 1 | nieliczbowa | `[słowo]-[słowo]` | `u [słowo]-[słowo]` | śr 13 | 1 |" in sent
     assert wait_for(lambda: queued_checks(centrum) == [])
     seen_by_tata = [
         json.dumps(view),
@@ -560,6 +563,20 @@ def test_adres_numer_orange_telefon_i_ulica_w_opisie_technika_wychodza_zamaskowa
         "- Reguła danych: zamaskowano wartość kolumny ADRES w: treść Kontroli ilości.\n"
         "- Reguła danych: zamaskowano wartość kolumny NUMER UMOWY/ZLECENIA ORANGE w: treść Kontroli ilości.\n"
     )
+
+
+def test_imie_nazwisko_i_ulica_z_opisu_technika_wychodza_w_kontroli_ilosci_jako_maska_slowa_a_wykonawca_z_listy_zostaje(
+    tmp_path: Path,
+) -> None:
+    described = {**AGREED_WITH_RULES, "K": "klient Zenon Pstrągowicz, Polna 5, zrobił Adrian Testowy", "Y": 1}
+    centrum = centrum_with(tmp_path, [described])
+
+    run_to_end(centrum, dry_run=False)
+
+    issue = sent_check(centrum)
+    sent = issue.title + issue.body + "".join(issue.comments)
+    assert re.findall(r"\b(?:Zenon|Pstrągowicz|Polna)\b", sent) == []
+    assert "| `klient [słowo] [słowo], [słowo] 5, zrobił Adrian Testowy` | Y 1 | 1 |\n" in sent
 
 
 def test_podglad_i_zatrzymanie_nie_tworza_kontroli_ilosci(tmp_path: Path) -> None:

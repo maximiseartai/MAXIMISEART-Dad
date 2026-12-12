@@ -21,10 +21,22 @@ def explorer_check(folder: str, then: str, *, read_only: bool = False) -> str:
 
 
 @dataclass(frozen=True)
+class Cited:
+    text: str
+
+
+Where = str | tuple[str | Cited, ...]
+
+
+def quoted(text: str) -> str:
+    return f"„{text}”"
+
+
+@dataclass(frozen=True)
 class Message:
     code: str
     what: str
-    where: str
+    where: Where
     action: str
     dad_file: DadFile | None = None
     setting: SettingsSection | None = None
@@ -37,8 +49,13 @@ class Message:
         return cls(code, what, where, f"{before} {action}" if before else action, reports_to_maintainer=True)
 
     @property
+    def shown_where(self) -> str:
+        parts = (self.where,) if isinstance(self.where, str) else self.where
+        return "".join(part if isinstance(part, str) else quoted(part.text) for part in parts)
+
+    @property
     def text(self) -> str:
-        return f"Co się stało: {self.what}\nGdzie: {self.where}\nCo zrobić: {self.action}"
+        return f"Co się stało: {self.what}\nGdzie: {self.shown_where}\nCo zrobić: {self.action}"
 
 
 def refer_if(condition: str, *, request: str = "przekaż ten komunikat", then: str = "") -> str:

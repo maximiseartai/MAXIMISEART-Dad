@@ -19,7 +19,7 @@ import pytest
 from rozliczenia.settlement_period import parse_period_token, period_of
 from rozliczenia.period_folder import PeriodFolder
 from rozliczenia import intermax_copies, preparation_register, workbook_files
-from rozliczenia.client_data import MIN_VALUE, empty_memory, guarded
+from rozliczenia.client_data import WORD_MASK, MIN_VALUE, empty_memory, guarded
 from rozliczenia.dad_files import DadFiles
 from rozliczenia.centrum import refusal
 from rozliczenia.centrum.logs_disk import name_of
@@ -758,6 +758,18 @@ def test_nieczytelne_najnowsze_logi_to_karta_bez_ostatniego_takze_gdy_starsze_sa
     assert centrum.setup()["last"] is None
 
 
+def test_logi_uporzadkowania_maja_operatora_spoza_wpisow_z_imieniem_i_nazwiskiem_jako_maske_slowa(tmp_path: Path) -> None:
+    raw = (Order(datetime(2026, 10, 26, 8), "jan.nowak", 201, "Zenon Pstrągowicz Usługi", "Instalacja Hurt"),)
+    centrum = ordering_centrum(tmp_path, Intermax(raw=raw))
+    day = centrum.layout.yellow
+    assert day is not None
+
+    centrum.run_to_end()
+
+    [logs] = centrum.run_logs()
+    assert logs["intermax_entries"]["without_entry"] == [{"row": day + 2, "operator": f"{WORD_MASK} {WORD_MASK} {WORD_MASK}"}]
+
+
 def test_logi_uporzadkowania_maja_wiersze_wpisow_na_operatora_i_instalacje_hurt_bez_wpisu_a_karta_sie_nie_zmienia(
     tmp_path: Path,
 ) -> None:
@@ -960,10 +972,10 @@ def test_logi_uporzadkowania_maja_wklejone_wiersze_bez_adresu_i_numeru_umowy_ora
     assert sheet["shifted_row"] == first
     assert centrum.layout.yellow is not None
     assert (sheet["last_ordered_row"], sheet["yellow_row"]) == (centrum.layout.last_ordered, centrum.layout.yellow)
-    assert sheet["rows"][2]["cells"]["A"] == "A-SYN"
-    assert sheet["rows"] == [
-        {"row": first + index, "cells": _copied_cells(order)} for index, order in enumerate(centrum.layout.raw)
-    ]
+    assert sheet["rows"][2]["cells"]["A"] == f"A-{WORD_MASK}", "kolumna bez nagłówka to wolny tekst"
+    cells = [_copied_cells(order) for order in centrum.layout.raw]
+    cells[2] = {**cells[2], "A": f"A-{WORD_MASK}"}
+    assert sheet["rows"] == [{"row": first + index, "cells": row} for index, row in enumerate(cells)]
     assert logs["input_copy_notes"] == []
 
 
@@ -1055,7 +1067,7 @@ ORDERED = (
     Order(datetime(2026, 10, 20, 8), "jan.nowak", 1003),
 )
 ECHO = f"montaż {PROBE_ADDRESS} umowa {PROBE_ORANGE} po ZL-1003"
-ECHO_MASKED = "montaż [adres] umowa [numer Orange] po ZL-1003"
+ECHO_MASKED = f"montaż [adres] umowa [numer Orange] po {WORD_MASK}-1003"
 
 
 def _column(header: str) -> int:

@@ -21,6 +21,8 @@ from hypothesis import strategies as st
 
 from rozliczenia import tool_files
 from rozliczenia import client_data
+from rozliczenia.activity_legend_file import DEFAULT_ACTIVITY_LEGEND
+from rozliczenia.allowed_words import CellKind, allowed_cell, names_and_streets
 from rozliczenia.engine import SettlementInputs, run_settlements
 from rozliczenia.quantity_engine import Component, DeviceList, OrderContent, RuleResult, WithoutRule, evaluate
 from rozliczenia.quantity_rules_file import DEFAULT_QUANTITY_RULES
@@ -29,6 +31,7 @@ from rozliczenia.raw_orders import CellFacts, OrderColumns, Placement, RawBlock,
 from rozliczenia.run_context import RunContext
 from rozliczenia.same_address import AddressIndex
 from tests.fixtures.formy_telefonu import MASKED, PHONE
+from tests.fixtures.lista_slow import Z_WYDANIA
 from atrapy.settlement import CellValue, make_fixture, worker_list, write_quantity_source
 
 PROPERTY = settings(derandomize=True, database=None, deadline=None, max_examples=100)
@@ -489,3 +492,181 @@ def test_rodzaj_zlecenia_z_urzadzen_zapamietany_jako_adres_zostaje_w_tekscie_a_a
     assert wynik == client_data.Guarded(
         client_data.tool(f"{written}, dalej [adres]; [adres]"), ("Reguła danych: zamaskowano wartość kolumny ADRES w: komórka D7.",)
     )
+
+
+FOREIGN_WORDS = st.text("bcdfghjklmnprstwzćńśźżBCDFGHJKLMNPRSTWZĆŃŚŹŻ", min_size=3, max_size=7).map(lambda letters: "q" + letters)
+GLUE = ("", " ", ",", ", ", "(", ")", "„", "”", ": ", ".", "-", "/", "\n")
+HOSTS = ("", "wymiana routera", "kabel 15m", "Netia S.A.", "nokia zte", "instmdik", "2*nokia xg")
+
+
+@PROPERTY
+@given(FOREIGN_WORDS, st.sampled_from(HOSTS), st.sampled_from(GLUE), st.sampled_from(GLUE), st.data())
+def test_slowo_spoza_listy_nie_wychodzi_w_zadnym_miejscu_komorki_doklejone_ani_w_dluzszym_slowie(
+    word: str, host: str, before: str, after: str, data: st.DataObject
+) -> None:
+    written = data.draw(_mixed_case(word))
+    longer = data.draw(st.sampled_from(("", "router", "ont")))
+    placed = data.draw(st.sampled_from((f"{host}{before}{written}{after}", f"{written}{after}{before}{host}")))
+    text = placed.replace(written, data.draw(st.sampled_from((written, longer + written, written + longer))))
+    kind = data.draw(st.sampled_from(tuple(kind for kind in CellKind if kind is not CellKind.CLOSED)))
+
+    wynik = allowed_cell(Z_WYDANIA, text, kind)
+
+    assert word.casefold() not in wynik.casefold(), (text, kind)
+    assert allowed_cell(Z_WYDANIA, wynik, kind) == wynik, "drugie przejście nic nie zmienia"
+
+
+@st.composite
+def _devices(draw: st.DrawFn) -> str:
+    parts = draw(st.lists(st.one_of(st.sampled_from(COMPONENTS), FOREIGN_WORDS), min_size=1, max_size=4))
+    written = [
+        draw(st.sampled_from(("", "", "2*", "3 * "))) + draw(_mixed_case(part)) + draw(st.sampled_from(("", "", "xg", " xg")))
+        for part in parts
+    ]
+    return "".join(part + draw(st.sampled_from(SEPARATORS)) for part in written).strip(" ,")
+
+
+@st.composite
+def _activities(draw: st.DrawFn) -> str:
+    operator = draw(_spaced(draw(st.sampled_from(OPERATORS))))
+    suffix = draw(st.sampled_from(("", " S.A.", " - akt int", " - akt pętli LLU")))
+    foreign = draw(st.lists(FOREIGN_WORDS, max_size=2))
+    return " ".join((operator + suffix, *foreign))
+
+
+@st.composite
+def _description(draw: st.DrawFn) -> str:
+    words = draw(
+        st.lists(st.one_of(st.sampled_from(("instmdik", "inst20m", "dzielnik1/2", "rt2", "wymiana", "Router")), FOREIGN_WORDS), max_size=5)
+    )
+    return " ".join(words)
+
+
+@PROPERTY
+@given(_devices(), _activities(), _description())
+def test_maska_wolnego_tekstu_nie_zmienia_ilosci_koloru_operatora_wpisu_rodzaju_zlecenia_ani_kodow_czynnosci(
+    devices: str, activities: str, description: str
+) -> None:
+    masked_devices = allowed_cell(Z_WYDANIA, devices, CellKind.DEVICES)
+    masked_activities = allowed_cell(Z_WYDANIA, activities, CellKind.ACTIVITIES)
+    masked_description = allowed_cell(Z_WYDANIA, description, CellKind.TEXT)
+    before, after = _placement(activities, devices), _placement(masked_activities, masked_devices)
+
+    assert _rules(masked_devices, masked_activities) == _rules(devices, activities), (devices, activities)
+    assert (after.color, after.order.kind, after.entry is None) == (before.color, before.order.kind, before.entry is None)
+    if before.entry is not None and after.entry is not None:
+        assert (after.entry.operator, after.entry.devices) == (before.entry.operator, before.entry.devices)
+    assert DEFAULT_ACTIVITY_LEGEND.read(masked_description, fault=False) == DEFAULT_ACTIVITY_LEGEND.read(description, fault=False)
+
+
+FIRST_NAMES = ("Jan", "Anna", "Piotr", "Marek", "Ewa", "Róża", "Kamil", "Zenon")
+SURNAMES = ("Kowalski", "Mazur", "Wilk", "Król", "Zając", "Sikora", "Nowak", "Kowal", "Kowalska-Nowak", "Pstrągowicz")
+TRIGGER_FORMS = (
+    "zgłaszający", "zgłaszającego", "zgłaszającemu", "zgłaszającym", "zgłaszająca", "zgłaszającej", "zgłaszającą",
+    "zgłaszające", "zgłaszających", "zgłaszającymi", "pan", "pana", "panu", "panem", "panie", "panowie", "panów",
+    "panom", "panami", "panach", "pani", "panią", "pań", "paniom", "paniami", "paniach", "p.",
+)
+TRIGGERS = st.tuples(
+    st.sampled_from(TRIGGER_FORMS), st.booleans(), st.sampled_from((str.lower, str.capitalize, str.upper))
+).map(lambda drawn: drawn[2](drawn[0].translate(str.maketrans("ąćęłńóśźż", "acelnoszz")) if drawn[1] else drawn[0]))
+PERSON_BEFORE = ("", "brak sygnału. ", "klient ", "rozmowa: ", "wymiana routera, ", "Opis: ")
+PERSON_AFTER = ("", " nie otworzył", ", oddzwoni", ".", ")", " - brak klienta")
+PERSON_BETWEEN = st.text(st.characters(exclude_categories=("L", "N", "M", "Cs")), min_size=1, max_size=4)
+NAMES = st.sampled_from(FIRST_NAMES)
+INITIALS = st.one_of(
+    st.sampled_from("ABCDEFGHIJKLMNOPRSTUWZŁŚŻ").map(lambda letter: f"{letter}."),
+    st.sampled_from("BCDEFGHJKLMNPRSTŁŚŻ"),
+)
+JOINED_NAMES = st.tuples(NAMES, st.one_of(NAMES, st.sampled_from(SURNAMES))).map("/".join)
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[^\W\d_]+", text))
+
+
+@st.composite
+def _person(draw: st.DrawFn, first_names: st.SearchStrategy[str]) -> tuple[str, str, str]:
+    first, surname = draw(first_names), draw(st.sampled_from(SURNAMES))
+    between = draw(PERSON_BETWEEN)
+    written = f"{surname}{between}{first}" if draw(st.booleans()) else f"{first}{between}{surname}"
+    return draw(st.sampled_from(PERSON_BEFORE)) + written + draw(st.sampled_from(PERSON_AFTER)), first, surname
+
+
+@PROPERTY
+@given(_person(st.one_of(NAMES, INITIALS, JOINED_NAMES, FOREIGN_WORDS.map(str.capitalize))))
+@example(("Kowalski / Jan nie otworzył", "Jan", "Kowalski"))
+@example(("Kowalski, Jan", "Jan", "Kowalski"))
+@example(("Kowalski J.", "J.", "Kowalski"))
+@example(("Kowalski J nie otworzył", "J", "Kowalski"))
+@example(("Mazur A oddzwoni", "A", "Mazur"))
+@example(("Kowalski\tJan", "Jan", "Kowalski"))
+@example(("Wilk Jan/Anna", "Jan/Anna", "Wilk"))
+def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_komorki_nie_wychodzi(person: tuple[str, str, str]) -> None:
+    written, first, surname = person
+
+    wynik = allowed_cell(Z_WYDANIA, written, CellKind.TEXT)
+
+    assert _words(wynik) & (_words(first) | _words(surname)) == set(), written
+
+
+@PROPERTY
+@given(_person(st.one_of(NAMES, INITIALS, JOINED_NAMES)))
+@example(("klient Jan / Kowalski oddzwoni", "Jan", "Kowalski"))
+@example(("Kowalski, Jan", "Jan", "Kowalski"))
+@example(("Wilk\tJan nie otworzył", "Jan", "Wilk"))
+@example(("Kowalska-Nowak/Jan nie otworzyła", "Jan", "Kowalska-Nowak"))
+@example(("klient Jan/Kowalski dzwonił", "Jan", "Kowalski"))
+@example(("J Pstrągowicz", "J", "Pstrągowicz"))
+@example(("Kowalski W dzwonił", "W", "Kowalski"))
+def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_uwagi_taty_nie_wychodzi(person: tuple[str, str, str]) -> None:
+    written, first, surname = person
+
+    wynik = names_and_streets(written, (), None)
+
+    assert _words(wynik) & (_words(first) | _words(surname)) == set(), written
+
+
+@PROPERTY
+@given(
+    TRIGGERS,
+    PERSON_BETWEEN,
+    st.one_of(st.sampled_from(SURNAMES), FOREIGN_WORDS.map(str.capitalize)),
+    st.sampled_from(PERSON_BEFORE),
+    st.sampled_from(PERSON_AFTER),
+)
+@example("zgłaszający", " - ", "Kowalski", "", " oddzwoni")
+@example("zgłaszającym", " ", "Kowalskim", "rozmowa ze ", "")
+@example("zglaszajacego", " ", "Mazura", "", "")
+@example("pani", ", ", "Mazur", "", "")
+def test_nazwisko_po_wyzwalaczu_nie_wychodzi_z_komorki_ani_z_uwagi_taty(
+    trigger: str, between: str, surname: str, before: str, after: str
+) -> None:
+    written = f"{before}{trigger}{between}{surname}{after}"
+
+    for wynik in (allowed_cell(Z_WYDANIA, written, CellKind.TEXT), names_and_streets(written, (), None)):
+        assert _words(wynik) & _words(surname) == set(), written
+
+
+STREET_WORDS = ("Polna", "Polnej", "Kwiatowa", "Kwiatowej", "Lipowa", "Słonecznej", "Mickiewicza", "Leśna", "polna", "kwiatowej")
+HOUSE_NUMBERS = ("5", "12/3", "7a", "5 m. 3", "104", "2b/14")
+STREET_BEFORE = ("", "przy ", "klient z ", "adres: ", "wymiana routera, na ", "Opis: ")
+STREET_AFTER = ("", " brak sygnału", ", oddzwoni", ".", " - klient nieobecny")
+
+
+@PROPERTY
+@given(
+    st.sampled_from(STREET_WORDS),
+    st.sampled_from(("", "nr ", "nr. ", "numer ")),
+    st.sampled_from(HOUSE_NUMBERS),
+    st.sampled_from((" ", "  ", "\t")),
+    st.sampled_from(STREET_BEFORE),
+    st.sampled_from(STREET_AFTER),
+)
+@example("Polna", "nr ", "5", " ", "", " brak sygnału")
+def test_slowo_nazwy_ulicy_przed_numerem_domu_nie_wychodzi_z_komorki_ani_z_uwagi_taty(
+    street: str, connector: str, number: str, gap: str, before: str, after: str
+) -> None:
+    written = f"{before}{street}{gap}{connector}{number}{after}"
+
+    for wynik in (allowed_cell(Z_WYDANIA, written, CellKind.TEXT), names_and_streets(written, (), None)):
+        assert street not in _words(wynik), written

@@ -12,6 +12,7 @@ from rozliczenia.centrum.contract import runs as runs_contract
 from rozliczenia.centrum import refusal
 from rozliczenia.centrum.refusal import Refusal
 from rozliczenia.domain import RunMode
+from rozliczenia.allowed_words import CellVocabulary
 from rozliczenia.centrum.run_logs import ProcessLogs
 from rozliczenia.centrum.run_view import PeriodProcessView, ProcessView, Shown, WarnedSummary
 from rozliczenia.centrum.settings.folders import FolderSettings, SettingState
@@ -214,7 +215,7 @@ class ProcessKind(Generic[InputsT, SummaryT]):
     settings: tuple[NeededSetting, ...]
     checks: tuple[CheckStep, ...]
     journaled: bool = False
-    logs: Callable[[SummaryT | None, object], ProcessLogs] = lambda _summary, _facts: ProcessLogs()
+    logs: Callable[[SummaryT | None, object, CellVocabulary], ProcessLogs] = lambda _summary, _facts, _vocabulary: ProcessLogs()
     quantity_check: Callable[[SummaryT], CheckResult] | None = None
 
     @property

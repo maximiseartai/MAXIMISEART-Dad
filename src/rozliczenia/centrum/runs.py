@@ -26,6 +26,7 @@ from rozliczenia.centrum.stops import StoppedRun, Stops
 from rozliczenia.centrum.threads import Signal, Threading
 from rozliczenia.call_trace import CallTrace
 from rozliczenia.decision import Decision
+from rozliczenia.client_data import ForbiddenValues
 from rozliczenia.input_copy import InputCopy
 from rozliczenia.message import Message
 from rozliczenia.process_run import Finished, Outcome, RunResult, Stop
@@ -86,6 +87,7 @@ class EndedRun:
     ended_at: datetime
     input_copy: InputCopy | None
     settings: SettingsAtStart
+    forbidden: ForbiddenValues | None = None
 
     @classmethod
     def of(
@@ -99,7 +101,15 @@ class EndedRun:
         started_at: datetime,
     ) -> EndedRun:
         return cls(
-            info, core, stopped, progress, started_at, utc_now(), prepared.input_copy, prepared.settings
+            info,
+            core,
+            stopped,
+            progress,
+            started_at,
+            utc_now(),
+            prepared.input_copy,
+            prepared.settings,
+            prepared.context.files.forbidden,
         )
 
     @property

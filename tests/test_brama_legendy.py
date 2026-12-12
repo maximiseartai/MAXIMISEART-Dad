@@ -22,6 +22,7 @@ from rozliczenia.engine import SettlementInputs, run_settlements
 from rozliczenia.input_copy import InputCopy
 from rozliczenia.run_context import RunContext
 from rozliczenia.workbook_files import read_computed_rows
+from tests.fixtures.lista_slow import Z_WYDANIA
 
 from tests.fixtures.benchmark import COLLECTIVE_TEMPLATE, INTERNAL_TEMPLATE, write_synthetic_templates
 from atrapy.preparation import PreparationFixture, make_preparation_fixture, register_order
@@ -95,7 +96,7 @@ def _efenix_logs(collective: Path, target: Path) -> Path:
     files = DadFiles(copy=InputCopy())
     read_computed_rows(collective, files)
     assert files.copy is not None
-    copied = [LoggedInputFile.of(file).model_dump(mode="json") for file in files.copy.files()]
+    copied = [LoggedInputFile.of(file, Z_WYDANIA).model_dump(mode="json") for file in files.copy.files()]
     target.write_bytes(gzip.compress(json.dumps({"process": "efenix", "input_copy": copied}).encode("utf-8")))
     return target
 

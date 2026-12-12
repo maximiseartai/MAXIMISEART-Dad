@@ -45,6 +45,7 @@ from odtworzenie import (
     replay,
     stop_cause,
 )
+from tests.fixtures.lista_slow import Z_WYDANIA
 from rozliczenia.tool_files import REPORT_ENTERING_STATE, WORKER_TEMPLATE
 from rozliczenia.centrum.settings.workers import WORKERS_FILE
 from rozliczenia.activity_legend import FixedColumn
@@ -1164,7 +1165,11 @@ PROCESSES = {
 # NUMER UMOWY. Maski strażnika są tylko przy Wpisaniu raportów: Raport Jana i jego wiersz INTERMAX mają telefon.
 ALWAYS = {
     "settlement": (),
-    "preparation": ("- Surowe zlecenia na dole arkuszy Rejestru zleceń", "- folderu okresów taty Logi nie mają"),
+    "preparation": (
+        "- Kopia wejścia ma maski strażnika reguły danych ([słowo] ×",
+        "- Surowe zlecenia na dole arkuszy Rejestru zleceń",
+        "- folderu okresów taty Logi nie mają",
+    ),
     "intermax": (
         "- dni uporządkowane nad wklejeniem nie są w Kopii wejścia",
         "- kolumn z aplikacji za UWAGI nie ma w Kopii",
@@ -2753,7 +2758,7 @@ def _entering_facts() -> EnteringFacts:
 
 
 def _logged_reports(facts: EnteringFacts) -> dict[str, Any]:
-    logged = LoggedReports.of_run(None, facts)
+    logged = LoggedReports.of_run(None, facts, Z_WYDANIA)
     assert logged is not None
     loaded: dict[str, Any] = json.loads(logged.model_dump_json())
     return loaded
@@ -2890,7 +2895,7 @@ def test_odczyty_maili_wracaja_z_logow_z_tym_samym_zapisem_w_logach() -> None:
         odczyty_maili.stranger(MailId("c" * 16), arrived, CLICK_DAY),
     ]
 
-    again = logged_mails(window_mails(logged))
+    again = logged_mails(window_mails(logged), Z_WYDANIA)
 
     assert again == logged
     assert [mail.model_dump_json() for mail in again] == [mail.model_dump_json() for mail in logged]
@@ -3355,6 +3360,10 @@ CELLS: dict[str, tuple[object, object, bool]] = {
 }
 
 
+def _kind(value: object) -> type:
+    return str if isinstance(value, str) else type(value)
+
+
 @pytest.mark.parametrize("case", CELLS)
 def test_porownanie_odtworzenia_rozni_brak_pola_i_prawde_od_liczby_a_nie_ulamek_od_calkowitej(shared_logs: Callable[[str], Produced], case: str) -> None:
     """Pierwszą różnicą jest pole, które ma tylko jedna strona (po drugiej „(brak)”), i prawda albo fałsz inne niż po
@@ -3375,7 +3384,7 @@ def test_porownanie_odtworzenia_rozni_brak_pola_i_prawde_od_liczby_a_nie_ulamek_
     shown = ["(brak)" if value is None else value for value in (logged, replayed)]
     if differs:
         assert found is not None and (found.field.endswith(".cells.Z"), [found.logged, found.replayed]) == (True, shown), found
-        assert [type(value) for value in (found.logged, found.replayed)] == [type(value) for value in shown]
+        assert [_kind(value) for value in (found.logged, found.replayed)] == [type(value) for value in shown]
     else:
         assert found is None
 
@@ -3533,7 +3542,7 @@ def test_przesuniety_pierwszy_wiersz_wklejenia_rejestru_nie_wypuszcza_adresu_ani
 ) -> None:
     """Przygotowanie z przesuniętym pierwszym wierszem wklejenia na dole Rejestru zleceń (z dnia po okresie, więc go
     czyta, a nie zatrzymuje się): jego adres i numer Orange nie wychodzą do pliku Logów, do Skrzynki ani w Uwadze taty,
-    Kopia wejścia ma ``URZĄDZENIA`` każdego wiersza bez maski, a Logi odtwarzają się zgodnie."""
+    Kopia wejścia ma ``URZĄDZENIA`` każdego wiersza bez maski zakazanej wartości, a Logi odtwarzają się zgodnie."""
 
     root = tmp_path / "taty"
     root.mkdir()
@@ -3554,7 +3563,7 @@ def test_przesuniety_pierwszy_wiersz_wklejenia_rejestru_nie_wypuszcza_adresu_ani
     files = [path.read_text(encoding="utf-8") for path in ToolDirectory(root).run_logs.glob("*")]
     assert _leaked([*files, gzip.decompress(archived.read_bytes()).decode("utf-8"), note]) == []
     assert [row["cells"][devices] for row in sheet["rows"] if devices in row["cells"]][-1] == "dekoder"
-    assert not any("[" in str(row["cells"].get(devices, "")) for row in sheet["rows"])
+    assert not any(mask in str(row["cells"].get(devices, "")) for row in sheet["rows"] for mask in ("[adres]", "[numer Orange]"))
     assert (code, lines[0]) == (0, "ODTWORZENIE ZGODNE"), lines
 
 

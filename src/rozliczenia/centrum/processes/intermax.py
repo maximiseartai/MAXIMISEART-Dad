@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from rozliczenia.allowed_words import CellVocabulary
 from functools import partial
 from typing import Final
 
@@ -33,11 +34,11 @@ def _summary(summary: OrderingSummary, _dry_run: bool) -> runs_contract.RunSumma
     )
 
 
-def _logs(summary: OrderingSummary | None, _facts: object) -> ProcessLogs:
+def _logs(summary: OrderingSummary | None, _facts: object, vocabulary: CellVocabulary) -> ProcessLogs:
     if summary is None:
         return ProcessLogs()
     history = None if summary.history is None else LoggedHistory.of(summary.history)
-    return ProcessLogs(intermax_entries=LoggedEntries.of(summary), address_history=history)
+    return ProcessLogs(intermax_entries=LoggedEntries.of(summary, vocabulary), address_history=history)
 
 
 def _inputs(start: Start, parts: HostParts) -> OrderingInputs:

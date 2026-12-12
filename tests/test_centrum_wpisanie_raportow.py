@@ -9,6 +9,7 @@ import email.policy
 import imaplib
 import json
 from pathlib import Path
+import re
 import shutil
 import smtplib
 import threading
@@ -240,6 +241,20 @@ def test_logi_maja_wpisy_i_zmiany_bez_adresow_tematow_i_tresci_maili_a_telefon_w
     ]
     assert (entering["rollout_before"], entering["rollout"], entering["written"]) == (None, "2026-11-09", 2)
     assert _cells(centrum.register)[40000001] == ("tak", activities), "do INTERMAX trafia pełny Wpis"
+
+
+def test_logi_maja_imie_nazwisko_i_ulice_z_czynnosci_raportu_jako_maske_slowa_a_wykonawce_z_listy(tmp_path: Path) -> None:
+    activities = "wymiana routera, klient Zenon Pstrągowicz, Polna 5, zrobił Jan Testowy"
+    centrum = entering_centrum(tmp_path, INTERMAX, [report(JAN, SUBJECT, f"40000001 tak {activities}")])
+
+    _finished(centrum)
+
+    [logs] = centrum.run_logs()
+    entering = logs["report_entering"]
+    masked = "wymiana routera, klient [słowo] [słowo], [słowo] 5, zrobił Jan Testowy"
+    assert entering["mails"][0]["entries"][0]["activities"] == masked
+    assert [change["value"] for change in entering["changes"]] == ["tak", masked]
+    assert re.findall(r"\b(?:Zenon|Pstrągowicz|Polna)\b", json.dumps(logs, ensure_ascii=False)) == []
 
 
 @pytest.mark.parametrize(

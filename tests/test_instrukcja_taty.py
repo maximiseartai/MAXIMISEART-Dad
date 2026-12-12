@@ -226,7 +226,7 @@ def test_komunikaty_katalogu_nie_maja_pelnych_sciezek(catalog: Catalog) -> None:
     shown = {
         message.code: part
         for message in catalog.messages()
-        for part in (message.what, message.where, message.action)
+        for part in (message.what, message.shown_where, message.action)
         if FULL_PATH.search(part) or any(folder in part for folder in catalog.hidden_folders)
     }
 

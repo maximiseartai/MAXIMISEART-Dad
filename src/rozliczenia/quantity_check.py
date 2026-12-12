@@ -16,6 +16,7 @@ from .activity_legend import (
     WithCodes,
     problem_text,
 )
+from .allowed_words import AllowedCell, CellKind, CellVocabulary, allowed_cell
 from .text import WEEKDAY_LABELS, plural
 from .collective_layout import HEADER_ROW, QUANTITY_LETTERS
 from .order_facts import CollectiveOrders, MissingHeaders, OrderFacts, TataValue
@@ -303,7 +304,7 @@ _DIFFERENCE_HEADER: Final = (
 _COLUMN_ORDER: Final = {column: position for position, column in enumerate(QUANTITY_LETTERS)}
 
 
-def blocks(result: CheckResult, *, commit: str | None, run_id: str) -> tuple[str, ...]:
+def blocks(result: CheckResult, *, commit: str | None, run_id: str, vocabulary: CellVocabulary) -> tuple[str, ...]:
     tool = (
         "\n## Narzędzie\n\n"
         f"- Wersja narzędzia (commit): {commit or 'nieznana'}\n"
@@ -324,11 +325,11 @@ def blocks(result: CheckResult, *, commit: str | None, run_id: str) -> tuple[str
         f"- Różnice w kolumnach Reguł ilości: {result.difference_count}\n"
         f"- Wiersze z Kodami czynności: {result.coded} (zgodne z legendą {result.coded_matching}), "
         f"różnice legendy: {result.legend_difference_count}, wiersze z Błędem opisu: {result.description_error_rows}\n",
-        *_difference_blocks(result.differences),
-        *_unruled_blocks(result.unruled),
-        *_legend_blocks(result.legend_differences),
-        *_description_error_blocks(result.description_errors, result.faulty_entries),
-        *_uncoded_blocks(result.uncoded_entries),
+        *_difference_blocks(result.differences, vocabulary),
+        *_unruled_blocks(result.unruled, vocabulary),
+        *_legend_blocks(result.legend_differences, vocabulary),
+        *_description_error_blocks(result.description_errors, result.faulty_entries, vocabulary),
+        *_uncoded_blocks(result.uncoded_entries, vocabulary),
         "\n## Kolumny z opisu technika: wiersze wypełnione przez tatę\n\n",
         _count_table(DESCRIPTION_COLUMNS, result.description_filled),
         "\n## Pozostałe kolumny N:AP: wiersze wypełnione przez tatę\n\n",
@@ -337,26 +338,26 @@ def blocks(result: CheckResult, *, commit: str | None, run_id: str) -> tuple[str
     )
 
 
-def _difference_blocks(differences: Counter[Difference]) -> list[str]:
+def _difference_blocks(differences: Counter[Difference], vocabulary: CellVocabulary) -> list[str]:
     if not differences:
         return []
     found: list[str] = ["\n## Różnice\n"]
     for devices in sorted({difference.devices for difference in differences}, key=_text_order):
-        found.append(f"\n### URZĄDZENIA {_code(devices)}\n\n{_DIFFERENCE_HEADER}")
-        found.extend(_difference_rows(differences, devices))
+        found.append(f"\n### URZĄDZENIA {_code(allowed_cell(vocabulary, devices, CellKind.DEVICES))}\n\n{_DIFFERENCE_HEADER}")
+        found.extend(_difference_rows(differences, devices, vocabulary))
     return found
 
 
-def _unruled_blocks(unruled: Mapping[str, Unruled]) -> list[str]:
+def _unruled_blocks(unruled: Mapping[str, Unruled], vocabulary: CellVocabulary) -> list[str]:
     if not unruled:
         return []
     found: list[str] = ["\n## Wiersze bez reguły\n"]
     for devices in sorted(unruled, key=_text_order):
         group = unruled[devices]
-        found.append(f"\n### URZĄDZENIA {_code(devices)} (wiersze: {group.rows})\n")
+        found.append(f"\n### URZĄDZENIA {_code(allowed_cell(vocabulary, devices, CellKind.DEVICES))} (wiersze: {group.rows})\n")
         if group.differences:
             found.append(f"\n{_DIFFERENCE_HEADER}")
-            found.extend(_difference_rows(group.differences, devices))
+            found.extend(_difference_rows(group.differences, devices, vocabulary))
         if group.values:
             found.append("\n| Kolumna | Wartość taty | Wiersze |\n| --- | --- | --- |\n")
             found.extend(
@@ -372,34 +373,36 @@ _LEGEND_HEADER: Final = "| Kolumna | Legenda | Tata | Wiersze | Opisy |\n| --- |
 _NO_FILL: Final = "brak"
 
 
-def _legend_blocks(groups: Mapping[tuple[str, ...], LegendGroup]) -> list[str]:
+def _legend_blocks(groups: Mapping[tuple[str, ...], LegendGroup], vocabulary: CellVocabulary) -> list[str]:
     if not groups:
         return []
     found: list[str] = ["\n## Różnice legendy\n"]
     for ids in sorted(groups, key=lambda ids: [_text_order(code) for code in ids]):
         group = groups[ids]
-        found.append(f"\n### Kody {', '.join(_code(code) for code in ids)}\n\n{_LEGEND_HEADER}")
+        found.append(f"\n### Kody {', '.join(_quoted(code) for code in ids)}\n\n{_LEGEND_HEADER}")
         found.extend(
             f"| {_legend_column(difference)} | {_legend_value(difference.legend)} | {_legend_value(difference.tata)} | "
-            f"{group.rows[difference]} | {_descriptions(group.descriptions[difference])} |\n"
+            f"{group.rows[difference]} | {_descriptions(group.descriptions[difference], vocabulary)} |\n"
             for difference in sorted(group.rows, key=_legend_order)
         )
     return found
 
 
-def _uncoded_blocks(entries: Counter[tuple[str, Entry]]) -> list[str]:
+def _uncoded_blocks(entries: Counter[tuple[str, Entry]], vocabulary: CellVocabulary) -> list[str]:
     if not entries:
         return []
     return [
         "\n## Wiersze bez kodu z wpisem taty\n\n| Opis | Wpis taty | Wiersze |\n| --- | --- | --- |\n",
         *(
-            f"| {_code(description)} | {_entry(entry)} | {count} |\n"
+            f"| {_code(allowed_cell(vocabulary, description, CellKind.TEXT))} | {_entry(entry)} | {count} |\n"
             for (description, entry), count in sorted(entries.items(), key=lambda item: (_text_order(item[0][0]), str(item[0][1])))
         ),
     ]
 
 
-def _description_error_blocks(reasons: Counter[str], entries: Counter[tuple[tuple[str, ...], str, Entry]]) -> list[str]:
+def _description_error_blocks(
+    reasons: Counter[str], entries: Counter[tuple[tuple[str, ...], str, Entry]], vocabulary: CellVocabulary
+) -> list[str]:
     if not reasons:
         return []
     found = [
@@ -409,7 +412,7 @@ def _description_error_blocks(reasons: Counter[str], entries: Counter[tuple[tupl
     if entries:
         found.append("\n### Błędy opisu z wpisem taty\n\n| Opis | Powód | Wpis taty | Wiersze |\n| --- | --- | --- | --- |\n")
         found.extend(
-            f"| {_code(description)} | {'; '.join(shown)} | {_entry(entry)} | {count} |\n"
+            f"| {_code(allowed_cell(vocabulary, description, CellKind.TEXT))} | {'; '.join(shown)} | {_entry(entry)} | {count} |\n"
             for (shown, description, entry), count in sorted(entries.items(), key=lambda item: (_text_order(item[0][1]), str(item[0][2])))
         )
     return found
@@ -432,14 +435,14 @@ def _legend_order(difference: LegendDifference) -> tuple[int, int, str, str]:
     return (isinstance(difference, FillDifference), position, str(difference.legend), str(difference.tata))
 
 
-def _descriptions(descriptions: Counter[str]) -> str:
+def _descriptions(descriptions: Counter[str], vocabulary: CellVocabulary) -> str:
     return "<br>".join(
-        _code(description) + (f" ({count})" if count > 1 else "")
+        _code(allowed_cell(vocabulary, description, CellKind.TEXT)) + (f" ({count})" if count > 1 else "")
         for description, count in sorted(descriptions.items(), key=lambda item: _text_order(item[0]))
     )
 
 
-def _difference_rows(differences: Counter[Difference], devices: str) -> list[str]:
+def _difference_rows(differences: Counter[Difference], devices: str, vocabulary: CellVocabulary) -> list[str]:
     rows = sorted(
         (difference for difference in differences if difference.devices == devices),
         key=lambda difference: (
@@ -453,8 +456,9 @@ def _difference_rows(differences: Counter[Difference], devices: str) -> list[str
         ),
     )
     return [
-        f"| {difference.column} | {difference.rule} | {difference.tata} | {_code(difference.activities)} | "
-        f"{_code(difference.contract)} | {week_hour(difference.weekday, difference.hour)} | "
+        f"| {difference.column} | {difference.rule} | {difference.tata} | "
+        f"{_code(allowed_cell(vocabulary, difference.activities, CellKind.ACTIVITIES))} | "
+        f"{_code(allowed_cell(vocabulary, difference.contract, CellKind.TEXT))} | {week_hour(difference.weekday, difference.hour)} | "
         f"{differences[difference]} |\n"
         for difference in rows
     ]
@@ -469,7 +473,11 @@ def _count_table(columns: Iterable[str], counts: Counter[str]) -> str:
     )
 
 
-def _code(text: str) -> str:
+def _code(text: AllowedCell) -> str:
+    return _quoted(text)
+
+
+def _quoted(text: str) -> str:
     if not text:
         return "(puste)"
     shown = text.replace("\r\n", "\n").replace("\n", "⏎").replace("|", "\\|")

@@ -55,7 +55,7 @@ from rozliczenia.efenix_browser import LOGIN_TIMEOUT_MS
 from rozliczenia.efenix_pace import ACTION_PAUSE_S, KEEPALIVE_S, Pace
 from rozliczenia.efenix_pricing import OrderKind
 from rozliczenia.efenix_window import ForwardRefusal, StatusChangeBlocked, WindowAction
-from rozliczenia.client_data import empty_memory, guarded
+from rozliczenia.client_data import WORD_MASK, empty_memory, guarded
 from rozliczenia.dad_files import DadFiles
 from rozliczenia.input_copy import InputCopy
 from rozliczenia.workbook_files import ByteSource
@@ -3367,7 +3367,7 @@ def test_logi_przygotowania_maja_wiersze_rejestru_z_okresu_bez_adresu_i_numeru_o
         assert rows[number] == {
             "C": moment(started),
             "D": "POZNAŃ",
-            "F": f"UM-SYN-{order:03d}",
+            "F": f"[słowo]-[słowo]-{order:03d}",
             "G": "dekoder",
             "H": "instalacja",
             "I": f"ZL-SYN-{order:03d}",
@@ -3396,8 +3396,13 @@ def test_logi_przebiegu_rozliczen_maja_wiersze_pliku_zbiorczego_bez_adresu_i_num
     [sheet] = copied["sheets"]
     assert (sheet["sheet"], sheet["header_row"], sheet["columns"], sheet["empty_rows"]) == ("Sheet1", 17, COLLECTIVE_COLUMNS, [])
     marked = {letter: value for letter, value in MARKED.items() if letter not in ("B", "I")}
+    free_text = {
+        **{letter: f"ZNACZNIK-{WORD_MASK}" for letter in ("K", "AS", "AT")},
+        **{letter: f"{WORD_MASK}-{WORD_MASK}" for letter in ("E", "AQ", "AR", "V")},
+    }
+    allowed = {**marked, **free_text, "C": f"u {WORD_MASK}-{WORD_MASK}", "D": f"nokia {WORD_MASK}-{WORD_MASK}"}
     assert sheet["rows"] == [
-        {"row": 18, "cells": {**marked, "G": moment("2026-09-09T13:45:00"), "H": "adrian.testowy"}},
+        {"row": 18, "cells": {**allowed, "G": moment("2026-09-09T13:45:00"), "H": "adrian.testowy"}},
         {
             "row": 19,
             "cells": {
@@ -3409,11 +3414,25 @@ def test_logi_przebiegu_rozliczen_maja_wiersze_pliku_zbiorczego_bez_adresu_i_num
                 "AQ": {"type": "time", "text": "08:30:00"},
                 "AR": {"type": "timedelta", "text": "5400.0"},
                 "AS": True,
-                "AT": "=SUM(N19:N19)",
+                "AT": f"={WORD_MASK}({WORD_MASK}:{WORD_MASK})",
             },
         },
     ]
     assert sheet["rows"][1]["cells"]["AS"] is True, "prawda/fałsz, nie liczba"
+
+
+def test_kopia_wejscia_przebiegu_ma_imie_nazwisko_i_ulice_z_wolnego_tekstu_jako_maske_slowa_a_wykonawce_z_listy(
+    tmp_path: Path,
+) -> None:
+    centrum = settling_centrum(tmp_path)
+    write_quantity_source(centrum.collective_file, [{"K": "klient Zenon Pstrągowicz, Polna 5, zrobił Adrian Testowy"}])
+
+    run_to_end(centrum, dry_run=True)
+
+    [record] = records(centrum)
+    [row] = record["input_copy"][0]["sheets"][0]["rows"]
+    assert row["cells"]["K"] == f"klient {WORD_MASK} {WORD_MASK}, {WORD_MASK} 5, zrobił Adrian Testowy"
+    assert re.findall(r"\b(?:Zenon|Pstrągowicz|Polna)\b", json.dumps(record, ensure_ascii=False)) == []
 
 
 def test_kolumna_pliku_zbiorczego_z_naglowkiem_z_samych_spacji_nie_jest_kolumna_kopii_wejscia(tmp_path: Path) -> None:

@@ -181,7 +181,9 @@ mówi, co poprawić, pierwszy jest `Uruchom ponownie`, a `Wyślij do Maksa` drug
 1. Rozwiń `Co zostanie wysłane`, jeśli chcesz zobaczyć dokładną treść
    Zgłoszenia: komunikat, proces, okres, wersję narzędzia, wynik każdego
    sprawdzenia Diagnozy i ostatnie wpisy dziennika Centrum. Nie ma w niej
-   adresów, numerów zleceń ani treści wierszy.
+   adresów, numerów zleceń ani treści wierszy. Gdy komunikat cytuje Twoją
+   komórkę, nazwiska, ulice z numerem domu i słowa spoza słownika zobaczysz
+   w nim jako `[słowo]`.
 2. Kliknij `Wyślij do Maksa`. Nie ma dodatkowego pytania „Na pewno?”.
 3. W miejscu przycisku pojawi się `Zgłoszenie wysłane do Maksa. Poczekaj na
    naprawę.` Potwierdzenie zostaje po odświeżeniu karty.
@@ -225,7 +227,10 @@ Ikona „Napisz do Maksa” w prawym górnym rogu otwiera okno, w którym piszes
 Uwagę do Maksa. Wpisz `Tytuł` i, jeśli chcesz, `Treść`. W `Dotyczy` wybierz
 `Ogólna`, gdy piszesz o całym narzędziu, albo `Do Uruchomienia`, gdy piszesz o
 jednym Uruchomieniu, i zaznacz je na liście ostatnich Uruchomień. Ramka
-`Maks dostanie` pokazuje dokładnie to, co dostanie Maks. Kliknij `Wyślij`.
+`Maks dostanie` pokazuje dokładnie to, co dostanie Maks. Imię z nazwiskiem i
+nazwa ulicy przed numerem domu są w niej `[słowo]`, a nazwy Wykonawców z
+Listy Wykonawców zostają, chyba że tuż obok stoi inne słowo z wielkiej litery.
+Kliknij `Wyślij`.
 
 Na karcie zakończonego Uruchomienia i przy Uruchomieniach w zakładce
 `Historia` jest ta sama ikona: `Napisz do Maksa o tym Uruchomieniu`. Okno

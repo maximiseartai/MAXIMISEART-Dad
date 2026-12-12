@@ -211,7 +211,7 @@ MUTATIONS = (
     _mutation(
         "XG nie znika",
         ENGINE,
-        '.casefold().replace("xg", "")',
+        '.casefold().replace(_IGNORED, "")',
         ".casefold()",
         "nokia zte XG staje się wierszem bez reguły",
     ),
