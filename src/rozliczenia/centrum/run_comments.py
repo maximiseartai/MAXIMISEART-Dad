@@ -260,7 +260,7 @@ class RunComments:
             last = self._last
             if last is None or last.logs.record.run_id != run_id:
                 return
-            logged = logged_diagnosis(diagnosis, diagnosed_at=utc_now(), forbidden=self._forbidden)
+            logged = logged_diagnosis(diagnosis, diagnosed_at=utc_now())
             logs = last.logs.with_diagnosis(logged, self._forbidden)
             if logs is None:
                 return

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from rozliczenia.allowed_words import CellVocabulary
 from typing import Final
 
 from rozliczenia import quantity_check, settlement_messages, settlement_process
@@ -67,7 +66,7 @@ def _summary(summary: SettlementSummary, dry_run: bool) -> runs_contract.RunSumm
     )
 
 
-def _logs(summary: SettlementSummary | None, _facts: object, _vocabulary: CellVocabulary) -> ProcessLogs:
+def _logs(summary: SettlementSummary | None, _facts: object) -> ProcessLogs:
     return ProcessLogs(
         inea_only_cleared=None
         if summary is None

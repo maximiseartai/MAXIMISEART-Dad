@@ -5,7 +5,6 @@ from typing import Final
 from rozliczenia import quantity_check
 from rozliczenia.centrum.box_prefix import titled
 from rozliczenia.centrum.catalog import declaration_of
-from rozliczenia.centrum.logs_of_run import run_vocabulary
 from rozliczenia.centrum.outbox import Outbox, PeriodThread, Post
 from rozliczenia.centrum.runs import EndedRun
 from rozliczenia.centrum.tool_freshness import CommitSource
@@ -28,13 +27,10 @@ class QuantityCheckAfterRun:
             return
         period, run_id = run.info.period, run.info.id
         result = checked(run.shown.engine_summary)
-        copied = () if run.input_copy is None else run.input_copy.files()
         title = guarded(self._forbidden, quantity_check.title(period, result), "tytuł Kontroli ilości")
         blocks = [
             guarded(self._forbidden, block, "treść Kontroli ilości")
-            for block in quantity_check.blocks(
-                result, commit=self._commit(), run_id=run_id, vocabulary=run_vocabulary(run, copied)
-            )
+            for block in quantity_check.blocks(result, commit=self._commit(), run_id=run_id)
         ]
         notes = dict.fromkeys(note for guarded in (title, *blocks) for note in guarded.notes)
         tail = [] if not notes else [tool("## Uwagi techniczne\n\n" + "".join(f"- {note}\n" for note in notes))]

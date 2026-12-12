@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from rozliczenia.allowed_words import CellVocabulary
 from functools import partial
 from typing import Final
 
@@ -27,8 +26,8 @@ def _summary(summary: EnteringSummary, _dry_run: bool) -> runs_contract.RunSumma
     )
 
 
-def _logs(summary: EnteringSummary | None, facts: object, vocabulary: CellVocabulary) -> ProcessLogs:
-    return ProcessLogs(report_entering=LoggedReports.of_run(summary, facts, vocabulary))
+def _logs(summary: EnteringSummary | None, facts: object) -> ProcessLogs:
+    return ProcessLogs(report_entering=LoggedReports.of_run(summary, facts))
 
 
 def _inputs(start: Start, parts: HostParts) -> EnteringInputs:

@@ -56,8 +56,7 @@ _STREET: Final = re.compile(
 """„ul.”, „os.”, „al.” albo „pl.” z nazwą do czterech słów i numerem domu (z lokalem po ``/`` albo ``m``)."""
 _PHONE_MASK: Final = "[telefon]"
 _STREET_MASK: Final = "[ulica]"
-WORD_MASK: Final = "[słowo]"
-MASKS: Final = (*_MASKS.values(), _PHONE_MASK, _STREET_MASK, WORD_MASK)
+MASKS: Final = (*_MASKS.values(), _PHONE_MASK, _STREET_MASK)
 
 
 _PASSED: Final = object()
@@ -228,22 +227,11 @@ def guarded_number(forbidden: ForbiddenValues, value: int | float, place: str) -
 
 
 def _masked(memory: _Words, text: str) -> tuple[str, set[ForbiddenColumn]]:
-    pieces: list[str] = []
-    masked: set[ForbiddenColumn] = set()
-    position = 0
-    for start, end, column in _found(memory, text):
-        pieces += [text[position:start], column.mask]
-        masked.add(column)
-        position = end
-    pieces.append(text[position:])
-    return "".join(pieces), masked
-
-
-def _found(memory: _Words, text: str) -> list[tuple[int, int, ForbiddenColumn]]:
     words = list(_WORD.finditer(text))
     folded = [word.group(0).casefold() for word in words]
-    found: list[tuple[int, int, ForbiddenColumn]] = []
-    index = 0
+    pieces: list[str] = []
+    masked: set[ForbiddenColumn] = set()
+    position = index = 0
     with memory.lock:
         while index < len(words):
             hit = _longest(memory, folded, index)
@@ -251,13 +239,12 @@ def _found(memory: _Words, text: str) -> list[tuple[int, int, ForbiddenColumn]]:
                 index += 1
                 continue
             length, column = hit
-            found.append((words[index].start(), words[index + length - 1].end(), column))
+            pieces += [text[position : words[index].start()], column.mask]
+            masked.add(column)
+            position = words[index + length - 1].end()
             index += length
-    return found
-
-
-def forbidden_spans(forbidden: ForbiddenValues, text: str) -> tuple[tuple[int, int], ...]:
-    return tuple((start, end) for start, end, _ in _found(_memory(forbidden), text))
+    pieces.append(text[position:])
+    return "".join(pieces), masked
 
 
 def _longest(memory: _Words, folded: Sequence[str], index: int) -> tuple[int, ForbiddenColumn] | None:
@@ -267,12 +254,6 @@ def _longest(memory: _Words, folded: Sequence[str], index: int) -> tuple[int, Fo
             if column is not None:
                 return length, column
     return None
-
-
-def remembered(forbidden: ForbiddenValues) -> int:
-    memory = _memory(forbidden)
-    with memory.lock:
-        return len(memory.columns)
 
 
 def empty_memory() -> ForbiddenValues:
