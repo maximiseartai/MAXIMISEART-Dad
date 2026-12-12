@@ -445,15 +445,16 @@ Każdy schemat to przypadek tabeli `ZNANE_SCHEMATY_ULICY` w
 | nazwa z `ADRES` i numer domu, bez przedrostka, po każdym słowie (przyimek, miasto, „Właściwy to”) | `kabel do Syntetyczna 12` | `kabel do [ulica]` |
 | numer do 4 cyfr, z literą, z lokalem po `/` (także kilka), po `m` albo `lok.`, lista po przecinku albo `i`, zakres | `Syntetyczna 13/15/2` | `[ulica]` |
 | ostatnie słowo nazwy z kilku słów, gdy ma co najmniej 5 liter | `na Próbnego 53` | `na [ulica]` |
-| każda wielkość liter, bez polskich liter, w odmianie (temat słowa bez końcówki `a`, `ej`, `iej`, `e`, `i`, `y`, `u`) | `na syntetycznej 17` | `na [ulica]` |
+| każda wielkość liter, bez polskich liter, w odmianie (temat słowa bez końcówki `iej`, `ej`, `a`, `e`, `i`, `y` albo `u`, gdy zostają co najmniej 4 litery) | `na syntetycznej 17` | `na [ulica]` |
 | z przedrostkiem „ul.”, „os.”, „al.”, „pl.” (jak dotąd, także ulica spoza `ADRES`) | `ul. Syntetyczna 7` | `[ulica]` |
 
 Znane granice, w których zapis wychodzi bez maski (przypadki `granica-…` tej
 tabeli): ulica bez numeru, numer sklejony z nazwą (`Syntetyczna12`), liczba z
 `x` (`2x`) albo z jednostką (`7szt`), liczba z więcej niż 4 cyframi (telefon po
 nazwie ulicy dostaje swoją maskę `[telefon]`), ulica, której nie ma w żadnej wartości
-`ADRES` przeczytanej w tej pracy Centrum, ostatnie słowo nazwy krótsze niż 5
-liter i imię albo nazwisko w każdym zapisie. W drugą stronę słowo, które jest
+`ADRES` przeczytanej w tej pracy Centrum, nazwa bez słowa z co najmniej 3
+literami (`os. B 2`), ostatnie słowo nazwy krótsze niż 5 liter i imię albo
+nazwisko w każdym zapisie. W drugą stronę słowo, które jest
 nazwą ulicy klienta, z liczbą po nim staje się `[ulica]` także wtedy, gdy nie
 jest adresem (`nowa 2` przy kliencie z ulicy Nowej).
 
