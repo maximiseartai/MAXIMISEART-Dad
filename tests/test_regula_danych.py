@@ -70,6 +70,72 @@ def test_wzmianka_ulicy_ma_nazwe_najwyzej_czterech_slow(tekst: str, wynik: str) 
     assert guarded(empty_memory(), f"klient {tekst}, dzwonić", "tekst") == Guarded(tool(f"klient {wynik}, dzwonić"), ())
 
 
+ADRESY_KLIENTOW: Final = (
+    "ul. Syntetyczna 7/3",
+    "os. Jana Próbnego 12",
+    "ul. Źródlana Próbna 4",
+    "os. Syntetyczne Lipy 2",
+    "Miastko, ul. Testowa 3",
+    "os. B 2",
+)
+ZNANE_SCHEMATY_ULICY: Final = (
+    pytest.param("próba do Syntetyczna 21 dalej", "próba do [ulica] dalej", id="nazwa-z-adres-i-numer"),
+    pytest.param("próba Syntetyczna 21a, dalej", "próba [ulica], dalej", id="numer-z-litera"),
+    pytest.param("Syntetyczna 21/4 dalej", "[ulica] dalej", id="numer-z-lokalem"),
+    pytest.param("próba Syntetyczna 71/3/2 dalej", "próba [ulica] dalej", id="numer-z-kilkoma-ukosnikami"),
+    pytest.param("próba Syntetyczna 2,4,6 dalej", "próba [ulica] dalej", id="lista-numerow-po-przecinku"),
+    pytest.param("próba Syntetyczna 8 i 10.", "próba [ulica].", id="lista-numerow-z-i"),
+    pytest.param("Syntetyczna 30-34 dalej", "[ulica] dalej", id="zakres-numerow"),
+    pytest.param("Syntetyczna 21 m 3 dalej", "[ulica] dalej", id="lokal-po-m"),
+    pytest.param("Syntetyczna 21 lok. 3 dalej", "[ulica] dalej", id="lokal-po-lok"),
+    pytest.param("próba na Próbnego 8 dalej", "próba na [ulica] dalej", id="ostatnie-slowo-nazwy-z-kilku-slow"),
+    pytest.param("Syntetyczne Lipy 8 dalej", "[ulica] dalej", id="nazwa-z-kilku-slow"),
+    pytest.param("próba zrodlana probna 21 dalej", "próba [ulica] dalej", id="bez-polskich-liter"),
+    pytest.param("PRÓBA: SYNTETYCZNA 6/1 DALEJ", "PRÓBA: [ulica] DALEJ", id="wielkie-litery"),
+    pytest.param("próba na syntetycznej 21. Dalej", "próba na [ulica]. Dalej", id="odmiana"),
+    pytest.param("Miastko Syntetyczna 3\nkoniec próby", "Miastko [ulica]\nkoniec próby", id="po-nazwie-miasta"),
+    pytest.param("zapis w próbie inny, dobry to Syntetyczna 14B/2.", "zapis w próbie inny, dobry to [ulica].", id="dobry-adres-to"),
+    pytest.param("próba przed Testowa 3", "próba przed [ulica]", id="adres-z-miastem-przed-przecinkiem"),
+    pytest.param("ul. Syntetyczna 7 i Testowa 3", "[ulica] i [ulica]", id="dwie-ulice-z-przedrostkiem-i-bez"),
+    pytest.param("próba Syntetyczna 600123456", "próba Syntetyczna [telefon]", id="telefon-po-nazwie-ulicy-to-telefon"),
+    pytest.param("Syntetyczna 21, 600 123 456", "[ulica], [telefon]", id="telefon-po-numerze-domu-to-telefon"),
+    pytest.param("Syntetyczna 12 345 67 89", "Syntetyczna [telefon]", id="stacjonarny-po-nazwie-ulicy-to-telefon"),
+    pytest.param("próba Syntetyczna 5+48600123456", "próba [ulica][telefon]", id="telefon-sklejony-z-numerem-domu-to-telefon"),
+    pytest.param("ul. Syntetyczna 21, 600 123 456", "[ulica], [telefon]", id="telefon-po-ulicy-z-przedrostkiem-to-telefon"),
+    pytest.param("ul. Nieznana 600 123 456", "ul. Nieznana [telefon]", id="telefon-po-ulicy-spoza-adres-to-telefon"),
+    pytest.param("próba na Syntetycznej, dalej", "próba na Syntetycznej, dalej", id="granica-ulica-bez-numeru"),
+    pytest.param("próba na Syntetycznej", "próba na Syntetycznej", id="granica-ulica-na-koncu-tekstu"),
+    pytest.param("próba B 4 dalej", "próba B 4 dalej", id="granica-nazwa-bez-slowa-z-trzech-liter"),
+    pytest.param("próba Syntetyczna21 dalej", "próba Syntetyczna21 dalej", id="granica-numer-sklejony-z-nazwa"),
+    pytest.param("Syntetyczna 3x próba", "Syntetyczna 3x próba", id="granica-ilosc-z-x"),
+    pytest.param("próba Syntetyczna 12345 dalej", "próba Syntetyczna 12345 dalej", id="granica-liczba-z-pieciu-cyfr"),
+    pytest.param("Syntetyczna 4szt próby", "Syntetyczna 4szt próby", id="granica-numer-z-jednostka"),
+    pytest.param("Nieznana 5 dalej", "Nieznana 5 dalej", id="granica-ulica-spoza-adres"),
+    pytest.param("Przedsyntetyczna 5", "Przedsyntetyczna 5", id="granica-nazwa-w-dluzszym-slowie"),
+    pytest.param("na Lipy 5 dalej", "na Lipy 5 dalej", id="granica-ostatnie-slowo-krotsze-niz-piec-liter"),
+)
+
+
+@pytest.mark.parametrize(("tekst", "wynik"), ZNANE_SCHEMATY_ULICY)
+def test_ulica_klienta_z_adres_z_numerem_domu_jest_zamaskowana_w_kazdym_znanym_schemacie(tekst: str, wynik: str) -> None:
+    forbidden = empty_memory()
+    for adres in ADRESY_KLIENTOW:
+        forbidden.remember_value(ForbiddenColumn.ADDRESS, adres)
+
+    assert guarded(forbidden, tekst, "tekst") == Guarded(tool(wynik), ())
+
+
+@pytest.mark.parametrize(
+    "kolumna", [pytest.param(ForbiddenColumn.ORANGE, id="numer-orange"), pytest.param(None, id="bez-wartosci-w-pamieci")]
+)
+def test_ulica_z_numerem_spoza_wartosci_adres_wychodzi_bez_zmian(kolumna: ForbiddenColumn | None) -> None:
+    forbidden = empty_memory()
+    if kolumna is not None:
+        forbidden.remember_value(kolumna, "ul. Syntetyczna 7/3")
+
+    assert guarded(forbidden, "próba do Syntetyczna 21", "tekst") == Guarded(tool("próba do Syntetyczna 21"), ())
+
+
 @pytest.mark.parametrize("liczba", [pytest.param(48012.75, id="czesc-ulamkowa"), pytest.param(-48012, id="minus")])
 def test_liczba_z_zakazana_wartoscia_staje_sie_cala_maska_bez_zadnej_cyfry(liczba: float) -> None:
     forbidden = empty_memory()
@@ -596,12 +662,14 @@ from rozliczenia.client_data import ForbiddenColumn, ForbiddenValues
 
 def wyciek(pamiec: ForbiddenValues, komorka: str) -> str:
     pamiec.remember_value(ForbiddenColumn.ADDRESS, komorka)
-    maskowanie = getattr(client_data, "_masked")
+    maskowanie, ulice = getattr(client_data, "_masked"), getattr(client_data, "_street_masked")
     setattr(client_data, "_masked", lambda memory, text: (text, set()))
+    setattr(client_data, "_street_masked", lambda memory, text: text)
     try:
         return guard_text(f"Klient {komorka}.", "postęp Wyceny w efenix", pamiec).text
     finally:
         setattr(client_data, "_masked", maskowanie)
+        setattr(client_data, "_street_masked", ulice)
 """,
 }
 
