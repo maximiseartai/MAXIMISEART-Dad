@@ -383,9 +383,10 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
   - stoi z wielkiej litery w środku zdania albo zaraz po masce lub wyzwalaczu
     (`zgłaszający`, `pan`, `pani`, `p.`);
   - stoi w jednym zdaniu z imieniem, inicjałem albo słowem spoza słownika w
-    ciągu słów z wielkiej litery, które dzielą tylko odstępy i znaki bez końca
-    zdania (przecinek, nawias, łącznik, kilka spacji, kropka po inicjale), więc
-    nazwisko przed imieniem też (`Kowalski, Jan`, `Kowalski J.`);
+    ciągu słów z wielkiej litery, które dzielą dowolne znaki bez liter, cyfr i
+    końca zdania (przecinek, nawias, ukośnik, kilka spacji, kropka po
+    inicjale), więc nazwisko przed imieniem też (`Kowalski, Jan`,
+    `Kowalski / Jan`, `Kowalski J.`);
   - jest słowem nazwy ulicy z TERYT, także w odmianie i bez polskich liter, a
     zaraz po nim stoi numer domu.
 - **Liczba słów się nie zmienia**, a drugie przejście nic nie zmienia, bo
@@ -406,8 +407,12 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
   (`allowed_words.outgoing_where`). Wysyłka nie szuka komórki w gotowym tekście
   Gdzie: lista cytatów, o której producent mógł zapomnieć (przegląd #2644 W2 r1),
   i cudzysłów w treści komórki, który przesuwał granicę cytatu (W2 r2), wynosiły
-  ją bez maski; powrót listy cytatów zatrzymuje reguła ast-grep
-  `lista-cytatow-komunikatu`. Komórka przechodzi listę bez Wykonawców i bez
+  ją bez maski; ich powrót zatrzymują reguły ast-grep `lista-cytatow-komunikatu`
+  i `cytat-z-tekstu-gdzie`. Część zwykłego tekstu Gdzie z „ albo ” wychodzi
+  przez listę w całości, bo to komórka wstawiona bez `Cited` (W2 r3), a innego
+  sposobu na tekst Gdzie niż `Message.shown_where` dla taty i `outgoing_where`
+  do wysyłki nie ma: dawny `message.shown` z własną funkcją cytatu zatrzymuje
+  zakaz ruff. Komórka przechodzi listę bez Wykonawców i bez
   Reguł ilości, bo Zgłoszenie i Diagnoza nie mają słownika Uruchomienia, więc
   Wykonawca w niej też jest `[słowo]`.
 
@@ -460,7 +465,8 @@ Znane granice, w których nazwisko albo adres wychodzi, to przypadki tabeli w
 `tests/test_lista_dozwolonych_slow.py`: nazwisko, które jest zwykłym słowem, i
 imię, które jest zwykłym słowem, zapisane małą literą (`kowal`, `maja`), nazwa
 ulicy spoza TERYT zapisana małą literą przed numerem domu, komórka wstawiona do
-Gdzie Komunikatu zwykłym tekstem zamiast części `Cited`, a w Uwadze taty samo
+Gdzie Komunikatu zwykłym tekstem bez cudzysłowu zamiast części `Cited`, a w Uwadze
+taty samo
 nazwisko, nazwisko przy imieniu spoza PESEL i numer sklejony z nazwą ulicy
 (`Polnej5`).
 

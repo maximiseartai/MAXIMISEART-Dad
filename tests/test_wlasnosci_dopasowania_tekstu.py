@@ -563,7 +563,9 @@ FIRST_NAMES = ("Jan", "Anna", "Piotr", "Marek", "Ewa", "Róża", "Kamil", "Zenon
 INITIALS = st.sampled_from("JAKMPEZŁ").map(lambda letter: f"{letter}.")
 SURNAMES = ("Kowalski", "Mazur", "Wilk", "Król", "Zając", "Sikora", "Nowak", "Kowal", "Kowalska-Nowak", "Pstrągowicz")
 PERSON_BEFORE = ("", "brak sygnału. ", "klient ", "rozmowa: ", "wymiana routera, ", "Opis: ")
-PERSON_BETWEEN = (" ", "   ", "\t", ", ", ",", " ,", " - ", "-", "; ", " (", "/")
+PERSON_BETWEEN = st.text(
+    st.characters(blacklist_categories=("L", "N", "M", "C", "Zl", "Zp"), blacklist_characters=".!?:"), min_size=1, max_size=4
+)
 PERSON_AFTER = ("", " nie otworzył", ", oddzwoni", ".", ")", " - brak klienta")
 
 
@@ -574,13 +576,16 @@ def _words(text: str) -> set[str]:
 @st.composite
 def _person(draw: st.DrawFn, first_names: st.SearchStrategy[str]) -> tuple[str, str, str]:
     first, surname = draw(first_names), draw(st.sampled_from(SURNAMES))
-    between = draw(st.sampled_from(PERSON_BETWEEN))
+    between = draw(PERSON_BETWEEN)
     written = f"{surname}{between}{first}" if draw(st.booleans()) else f"{first}{between}{surname}"
     return draw(st.sampled_from(PERSON_BEFORE)) + written + draw(st.sampled_from(PERSON_AFTER)), first, surname
 
 
 @PROPERTY
 @given(_person(st.one_of(st.sampled_from(FIRST_NAMES), INITIALS, FOREIGN_WORDS.map(str.capitalize))))
+@example(("Kowalski / Jan nie otworzył", "Jan", "Kowalski"))
+@example(("Kowalski, Jan", "Jan", "Kowalski"))
+@example(("Kowalski J.", "J.", "Kowalski"))
 def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_komorki_nie_wychodzi(person: tuple[str, str, str]) -> None:
     written, first, surname = person
 
@@ -591,6 +596,8 @@ def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_komorki_nie_wychodzi(pe
 
 @PROPERTY
 @given(_person(st.one_of(st.sampled_from(FIRST_NAMES), INITIALS)))
+@example(("klient Jan / Kowalski oddzwoni", "Jan", "Kowalski"))
+@example(("Kowalski, Jan", "Jan", "Kowalski"))
 def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_uwagi_taty_nie_wychodzi(person: tuple[str, str, str]) -> None:
     written, first, surname = person
 

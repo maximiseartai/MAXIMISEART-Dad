@@ -10,7 +10,7 @@ from . import register_columns
 from .activity_legend import ActivityLegend
 from .lexicon import first_name, known, known_without_polish_letters, street_word
 from .client_data import MASKS, WORD_MASK, ForbiddenValues, WithoutSubclasses, forbidden_spans, free_text, remembered
-from .message import Message, shown
+from .message import Cited, Message, quoted
 from .order_kind import OrderKind
 from .quantity_engine import QuantityRules, device_words
 from .raw_orders import OPERATOR_TEXTS, known_operator
@@ -86,6 +86,7 @@ _GROUP_BREAK: Final = re.compile(r"[\n.!?:]")
 _AFTER_INITIAL: Final = re.compile(r"\.[^\n.!?:]*")
 _SENTENCE_GAP: Final = re.compile(r"[.!?\n:;]")
 _SENTENCE_WORDS: Final = frozenset({"opis", "uwagi"})
+_QUOTES: Final = "„”"
 @dataclass(frozen=True)
 class _Token:
     text: str
@@ -122,8 +123,7 @@ class CellVocabulary:
 
     def reads(self, token: _Token) -> bool:
         return (
-            not token.text.strip("/")
-            or token.folded in self.words
+            token.folded in self.words
             or any(legend.spells(token.text) for legend in self.legends)
             or _NUMBER.fullmatch(token.text) is not None
         )
@@ -214,7 +214,18 @@ def names_and_streets(text: str, people: Iterable[Iterable[object]], forbidden: 
 
 def outgoing_where(message: Message, forbidden: ForbiddenValues | None) -> str:
     cells = vocabulary(None, None, (), forbidden)
-    return shown(message.where, lambda cited: allowed_cell(cells, cited, CellKind.TEXT))
+    parts = (message.where,) if isinstance(message.where, str) else message.where
+    return "".join(_outgoing_part(cells, part) for part in parts)
+
+
+def _outgoing_part(cells: CellVocabulary, part: str | Cited) -> str:
+    match part:
+        case Cited():
+            return quoted(allowed_cell(cells, part.text, CellKind.TEXT))
+        case str() if any(mark in part for mark in _QUOTES):
+            return allowed_cell(cells, part, CellKind.TEXT)
+        case str():
+            return part
 
 
 def _outside_values(text: str, values: Sequence[tuple[int, int]]) -> tuple[str, list[tuple[int, int]]]:
@@ -234,7 +245,7 @@ def _masked(vocabulary: CellVocabulary, raw: str, kind: CellKind, *, full: bool)
     tokens = _tokens(text)
     spans = [*values, *(vocabulary.read_spans(text, kind) if full else ())]
     domain = [
-        token.mask or any(_overlap(token, span) for span in spans) or (full and vocabulary.reads(token)) for token in tokens
+        token.mask or not token.text.strip("/") or any(_overlap(token, span) for span in spans) or (full and vocabulary.reads(token)) for token in tokens
     ]
     person = [not token.mask and vocabulary.person_word(token) for token in tokens]
     runs = _capital_groups(text, tokens)
@@ -260,14 +271,26 @@ def _capital_groups(text: str, tokens: Sequence[_Token]) -> list[range]:
     while start < len(tokens):
         end = start
         if tokens[start].capital and not tokens[start].mask:
-            while end + 1 < len(tokens) and tokens[end + 1].capital and not tokens[end + 1].mask and _in_one_sentence(
-                text, tokens[end], tokens[end + 1]
+            following = _next_word(tokens, end)
+            while (
+                following is not None
+                and tokens[following].capital
+                and not tokens[following].mask
+                and _in_one_sentence(text, tokens[end], tokens[following])
             ):
-                end += 1
+                end = following
+                following = _next_word(tokens, end)
         if end > start:
             groups.append(range(start, end + 1))
         start = end + 1
     return groups
+
+
+def _next_word(tokens: Sequence[_Token], index: int) -> int | None:
+    following = index + 1
+    while following < len(tokens) and not tokens[following].text.strip("/"):
+        following += 1
+    return following if following < len(tokens) else None
 
 
 def _in_one_sentence(text: str, first: _Token, second: _Token) -> bool:
@@ -276,7 +299,7 @@ def _in_one_sentence(text: str, first: _Token, second: _Token) -> bool:
 
 
 def _initial(text: str, token: _Token) -> bool:
-    return len(token.text) == 1 and token.capital and text.startswith(".", token.end)
+    return len(token.text.strip("/")) == 1 and token.capital and text.startswith(".", token.end)
 
 
 def _drop_partial_people(
@@ -306,7 +329,7 @@ def _compound_name(text: str, token: _Token, *, full: bool) -> bool:
 
 
 def _name_like(text: str, token: _Token, *, full: bool) -> bool:
-    return first_name(token.text) or _initial(text, token) or (full and not known(token.folded))
+    return first_name(token.text.strip("/")) or _initial(text, token) or (full and not known(token.folded))
 
 
 def _masks(text: str, tokens: Sequence[_Token], masked: Sequence[bool], index: int, *, full: bool) -> bool:

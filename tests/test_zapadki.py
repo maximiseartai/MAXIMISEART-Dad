@@ -761,6 +761,7 @@ AST_GREP_INSTRUCTIONS: Final[dict[str, str]] = {
     "rozmiar-z-bajtow-checkoutu": "rozmiar pliku repozytorium bierz z obiektu gita",
     "lista-cytatow-komunikatu": "komórkę taty cytuj w Gdzie w „…”",
     "cytat-z-tekstu-gdzie": "wstaw komórkę do Gdzie Komunikatu jako część message.Cited",
+    "renderer-gdzie-poza-komunikatem": "daje rozliczenia.allowed_words.outgoing_where",
 }
 needs_ast_grep = pytest.mark.skipif(
     AST_GREP is None,
@@ -2397,6 +2398,7 @@ _ZAKRES_REGUL_POWROTOW: Final[dict[str, tuple[tuple[str, ...], str]]] = {
     "rozmiar-z-bajtow-checkoutu": (("tools",), ".py"),
     "lista-cytatow-komunikatu": (("src", "rozliczenia"), ".py"),
     "cytat-z-tekstu-gdzie": (("src", "rozliczenia"), ".py"),
+    "renderer-gdzie-poza-komunikatem": (("src", "rozliczenia"), ".py"),
 }
 _SYS = "import sys\n\n"
 _KROK = "import wynik_kroku\n\n\ndef infra(wyjscie: str) -> bool:\n    return "
@@ -2423,6 +2425,30 @@ _PROBKI_REGUL_POWROTOW: Final = [
     ),
     pytest.param("lista-cytatow-komunikatu", "def komunikat(komorka: str) -> object:\n    return dict(cited=(komorka,))\n", [2], id="cytaty-w-argumencie"),
     pytest.param("lista-cytatow-komunikatu", 'POLA = {"cited": ()}\ncited = ()\n', [], id="klucz-i-zmienna-modulu-przechodza"),
+    pytest.param(
+        "renderer-gdzie-poza-komunikatem",
+        "from rozliczenia.message import Message, shown\n\n\ndef gdzie(komunikat: Message) -> str:\n    return shown(komunikat.where, str)\n",
+        [5],
+        id="renderer-z-2644-w2-r3",
+    ),
+    pytest.param(
+        "renderer-gdzie-poza-komunikatem",
+        "from rozliczenia import message\n\n\ndef gdzie(komunikat: message.Message) -> str:\n    return message.shown(komunikat.where, str)\n",
+        [5],
+        id="renderer-przez-modul",
+    ),
+    pytest.param(
+        "renderer-gdzie-poza-komunikatem",
+        "from rozliczenia.message import Message\n\n\ndef gdzie(komunikat: Message) -> str:\n    return komunikat.shown_where\n",
+        [],
+        id="gdzie-dla-taty-przechodzi",
+    ),
+    pytest.param(
+        "renderer-gdzie-poza-komunikatem",
+        "def karta(logi: object) -> object:\n    return logi.shown()\n",
+        [],
+        id="inna-metoda-shown-przechodzi",
+    ),
     pytest.param(
         "cytat-z-tekstu-gdzie", 'import re\n\n_QUOTE = re.compile(r"„([^„”]*)”")\n', [3], id="wzorzec-cytatu-z-2644-w2-r2"
     ),
@@ -2941,6 +2967,11 @@ ZNANE_LUKI_REGUL_POWROTOW: Final[dict[str, dict[str, str]]] = {
         "argv na poziomie modułu": 'PROGRAM = "oxlint"\nARGV = [PROGRAM, "--ignore-pattern=dist"]\n',
         "argv składany przez append": _LINT + '    argv = [program]\n    argv.append("--ignore-pattern=dist")\n    return argv\n',
         "plik ignore zamiast wzorca": _LINT + '    return [program, "--ignore-path", ".eslintignore", "frontend"]\n',
+    },
+    "renderer-gdzie-poza-komunikatem": {
+        "renderer pod inną nazwą": "from rozliczenia.message import Message, shown as pokazane\n\n\ndef gdzie(komunikat: Message) -> str:\n    return pokazane(komunikat.where, str)\n",
+        "Gdzie w zmiennej przed rendererem": "from rozliczenia.message import Message, shown\n\n\ndef gdzie(komunikat: Message) -> str:\n    miejsce = komunikat.where\n    return shown(miejsce, str)\n",
+        "części Gdzie złożone ręcznie": "from rozliczenia.message import Message\n\n\ndef gdzie(komunikat: Message) -> str:\n    return \"\".join(map(str, komunikat.where))\n",
     },
     "cytat-z-tekstu-gdzie": {
         "re pod inną nazwą": 'import re as wzorce\n\n_QUOTE = wzorce.compile(r"„([^”]*)”")\n',

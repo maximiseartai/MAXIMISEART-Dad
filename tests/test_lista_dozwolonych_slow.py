@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 from typing import Final
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from rozliczenia.activity_legend_file import DEFAULT_ACTIVITY_LEGEND
 from rozliczenia.allowed_words import AllowedCell, CellKind, CellVocabulary, allowed_cell, names_and_streets, outgoing_where, vocabulary
 from rozliczenia.client_data import ForbiddenColumn, empty_memory
+from rozliczenia.message import Message
 from rozliczenia.preparation_messages import CellContent, invalid_successful_values
 from rozliczenia.quantity_rules_file import DEFAULT_QUANTITY_RULES
 from tests.fixtures.znane_luki import assert_znane_luki, ruff_i_mypy, wymaga_ruff_i_mypy, zapisz
@@ -112,6 +114,18 @@ def test_komorka_cytowana_w_komunikacie_wychodzi_przez_liste_dozwolonych_slow_ta
     assert (wyszlo, komunikat.shown_where.count("Zenon")) == (pokazane, 1)
 
 
+def test_czesc_gdzie_z_cudzyslowem_spoza_cited_wychodzi_cala_przez_liste_dozwolonych_slow() -> None:
+    komunikat = Message("ZLE_SKUTECZNE", "Co.", "Rejestr, K5 („klient Zenon Pstrągowicz, Polna 5 „brama”)", "Zrób.")
+
+    wyszlo = outgoing_where(komunikat, None)
+
+    assert (_slowa(wyszlo) & {"Zenon", "Pstrągowicz", "Polna"}, "klient" in wyszlo) == (set(), True)
+
+
+def _slowa(text: str) -> set[str]:
+    return set(re.findall(r"[^\W\d_]+", text))
+
+
 def test_tekst_komorki_bez_dowodu_listy_dozwolonych_slow_to_type_error() -> None:
     with pytest.raises(TypeError, match="allowed_cell"):
         AllowedCell("Jan Kowalski", object())
@@ -189,11 +203,11 @@ from rozliczenia.centrum.report_entering_logs import LoggedReportEntry
 def wpis(komorka: str) -> LoggedReportEntry:
     return LoggedReportEntry(number="1", verdict=None, fault=None, activities=cast(AllowedCell, komorka))
 """,
-    "komórka w Gdzie Komunikatu zwykłym tekstem zamiast części Cited": """from rozliczenia.message import Message
+    "komórka w Gdzie Komunikatu zwykłym tekstem bez cudzysłowu zamiast części Cited": """from rozliczenia.message import Message
 
 
 def komunikat(komorka: str) -> Message:
-    return Message("ZLE_SKUTECZNE", "Co.", f"K5 („{komorka}”)", "Zrób.")
+    return Message("ZLE_SKUTECZNE", "Co.", f"K5: {komorka}", "Zrób.")
 """,
     "rodzaj kolumny o zamkniętym kształcie dla kolumny wolnego tekstu": """from rozliczenia.allowed_words import BASE_VOCABULARY, AllowedCell, CellKind, allowed_cell
 

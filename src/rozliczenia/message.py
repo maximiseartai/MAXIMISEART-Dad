@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal
@@ -29,12 +28,8 @@ class Cited:
 Where = str | tuple[str | Cited, ...]
 
 
-def shown(where: Where, cited: Callable[[str], str]) -> str:
-    return where if isinstance(where, str) else "".join(part if isinstance(part, str) else f"„{cited(part.text)}”" for part in where)
-
-
-def _exactly(text: str) -> str:
-    return text
+def quoted(text: str) -> str:
+    return f"„{text}”"
 
 
 @dataclass(frozen=True)
@@ -55,7 +50,8 @@ class Message:
 
     @property
     def shown_where(self) -> str:
-        return shown(self.where, _exactly)
+        parts = (self.where,) if isinstance(self.where, str) else self.where
+        return "".join(part if isinstance(part, str) else quoted(part.text) for part in parts)
 
     @property
     def text(self) -> str:
