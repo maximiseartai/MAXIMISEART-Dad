@@ -62,7 +62,7 @@ Two parts are modelled by hand, and their code is in `model/definicje.json`:
 | Hand-made part | Code it stands for |
 | --- | --- |
 | Dad acts in each pause before a write: `Pace.sleep` is his hook | `Pacing.before_write`, `_PacedEfenix._paced` in `src/rozliczenia/efenix_pace.py`: the pause `ACTION_PAUSE_S` before each write (date, Emmett, quantity, Przekazanie) |
-| Dad acts during the reload after „Załaduj do zlecenia”: the `requestfinished` of `action_load_emmett.php` | the efenix script reloads the page after the answer (`EFENIX_EMMETT_RELOAD_MS`, about 1 s), and `BrowserEfenix.load_emmett` reads the page the navigation brings, which `BrowserEfenix._reloaded` waits for |
+| Dad acts during the reload after „Załaduj do zlecenia”: the `requestfinished` of `action_load_emmett.php` | the efenix script reloads the page after the answer (`EFENIX_EMMETT_RELOAD_MS`, about 1 s), and `BrowserEfenix.load_emmett` reads the page the navigation brings, which `BrowserEfenix._reloaded` waits for up to two time limits from the click and otherwise opens itself |
 | The known finding below | `BrowserEfenix.open_order`, `set_execution_date`, `load_emmett`, `enter_quantity`, `_blocked_cause`, and `_go` and `_reloaded`, through which the window navigates, in `src/rozliczenia/efenix_browser.py` |
 
 A change that makes the window write in efenix in a new way (a new request with an order, a new action) is checked only

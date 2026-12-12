@@ -1,5 +1,6 @@
 """Show that explore_wycena_efenix.py fails on broken variants of the Wycena w efenix, the defects of #802, #808, #758,
-#891, #895 at every „Załaduj do zlecenia”, #889 and #908, a reload waited for shorter than its answer, a closed tab not seen
+#891, #895 at every „Załaduj do zlecenia”, #889 and #908, a reload waited for in the time limit of its answer and a
+reload that never comes without the window opening the page itself, a closed tab not seen
 in the window's action, a dziennik that names an order only after the window changed it, the completion to the file only
 upwards of #960 (ADR 0026), also on the way of a torn answer, after which efenix may load Emmett twice (#965), and for
 each part of the shape of each accepted risk of the explorer a broken variant just outside it (``BOUNDARIES``, none
@@ -179,16 +180,20 @@ MUTATIONS = (
         NEW,
     ),
     Mutation(
-        "okno czeka na przeładowanie po „Załaduj do zlecenia” o sekundę krócej niż na odpowiedź",
+        "okno czeka na przeładowanie po „Załaduj do zlecenia” w jednym czasie okna z odpowiedzią i bez otwarcia strony",
         (
-            Edit(
-                BROWSER,
-                'self._page.expect_navigation(wait_until="load", timeout=self._timeout_ms) as reload:',
-                'self._page.expect_navigation(wait_until="load", timeout=self._timeout_ms - 1000) as reload:',
-            ),
+            Edit(BROWSER, "        with _doing(Operation.RELOAD), suppress(PlaywrightTimeoutError):\n", "        with _doing(Operation.RELOAD):\n"),
+            Edit(BROWSER, "timeout=RELOAD_TIME_LIMITS * self._timeout_ms) as reload:", "timeout=self._timeout_ms) as reload:"),
         ),
         explorer("granica-czasu", "zaladuj-do-zlecenia"),
-        "efenix odpowiada wolno, ale w czasie okna, a Wycena staje na Emmetcie",
+        "efenix odpowiada wolno, ale w czasie okna, zapisuje Wycenę Emmetta, a Wycena staje do Maksa",
+        NEW,
+    ),
+    Mutation(
+        "okno nie otwiera strony zlecenia samo, gdy skrypt efenix nie przeładował jej po „Załaduj do zlecenia”",
+        (Edit(BROWSER, "        with _doing(Operation.RELOAD), suppress(PlaywrightTimeoutError):\n", "        with _doing(Operation.RELOAD):\n"),),
+        explorer("odpowiedzi", "strona-po-emmetcie"),
+        "efenix zapisał Wycenę Emmetta, a przeładowanie strony nie doszło, więc Wycena staje do Maksa",
         NEW,
     ),
     Mutation(

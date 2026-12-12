@@ -417,7 +417,8 @@ class Proposal(enum.Enum):
 @dataclass(frozen=True)
 class EmmettLoad:
     """Obserwacje okna po odpowiedzi 2xx na „Załaduj do zlecenia”: co pokazało okno Emmetta przed kliknięciem
-    (``proposal``) i strona zlecenia po przeładowaniu, które robi skrypt efenix (``page``). Czy efenix załadował Wycenę
+    (``proposal``) i strona zlecenia po przeładowaniu, które robi skrypt efenix, albo otwarta przez okno, gdy skrypt jej
+    nie przeładował (``page``). Czy efenix załadował Wycenę
     Emmetta, rozstrzyga z nich Wycena (``efenix_pricing._emmett``), a nie okno."""
 
     proposal: Proposal
