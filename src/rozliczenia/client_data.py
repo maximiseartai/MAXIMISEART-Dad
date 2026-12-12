@@ -9,7 +9,7 @@ import threading
 from typing import Final, TypeVar, final, overload
 import weakref
 
-from . import register_columns
+from . import register_columns, same_address
 from .order_kind import OrderKind, order_kind
 from .text import normalize_text
 
@@ -57,6 +57,15 @@ _STREET: Final = re.compile(
 _PHONE_MASK: Final = "[telefon]"
 _STREET_MASK: Final = "[ulica]"
 MASKS: Final = (*_MASKS.values(), _PHONE_MASK, _STREET_MASK)
+_STREET_WORD: Final = re.compile(r"[^\W_]+")
+_HOUSE: Final = re.compile(
+    r"\s+\d{1,4}[^\W\d_x]?(?:(?:\s*[/,–-]\s*|\s+i\s+|\s*(?:m|lok)\.?\s*)\d{1,4}[^\W\d_x]?)*(?![^\W_])", re.IGNORECASE
+)
+_PLAIN_LETTERS: Final = str.maketrans("ąćęłńóśźż", "acelnoszz")
+_ENDINGS: Final = ("iej", "ej", "a", "e", "i", "y", "u")
+_STEM_MIN: Final = 4
+_LONE_WORD_MIN: Final = 5
+_NAME_LETTERS_MIN: Final = 3
 
 
 _PASSED: Final = object()
@@ -181,31 +190,43 @@ class ForbiddenValues(metaclass=WithoutSubclasses, refusal=_NO_SUBCLASSES):
         words = _value_words(value)
         if words is None:
             return
+        streets = _streets(value) if column is ForbiddenColumn.ADDRESS else ()
         memory = _WORDS[self]
         with memory.lock:
+            for street in streets:
+                if street not in memory.streets:
+                    memory.streets.add(street)
+                    _index(memory.street_lengths, street)
             if words in memory.columns:
                 return
             memory.columns[words] = column
-            lengths = memory.lengths.get(words[0], ())
-            if len(words) not in lengths:
-                memory.lengths[words[0]] = tuple(sorted((*lengths, len(words)), reverse=True))
+            _index(memory.lengths, words)
 
 
 class _Words:
-    __slots__ = ("columns", "lengths", "lock")
+    __slots__ = ("columns", "lengths", "lock", "street_lengths", "streets")
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.columns: dict[tuple[str, ...], ForbiddenColumn] = {}
         self.lengths: dict[str, tuple[int, ...]] = {}
+        self.streets: set[tuple[str, ...]] = set()
+        self.street_lengths: dict[str, tuple[int, ...]] = {}
+
+
+def _index(lengths: dict[str, tuple[int, ...]], words: tuple[str, ...]) -> None:
+    known = lengths.get(words[0], ())
+    if len(words) not in known:
+        lengths[words[0]] = tuple(sorted((*known, len(words)), reverse=True))
 
 
 _WORDS: Final[weakref.WeakKeyDictionary[ForbiddenValues, _Words]] = weakref.WeakKeyDictionary()
 
 
 def guarded(forbidden: ForbiddenValues, text: str, place: str) -> Guarded:
-    masked, columns = _masked(_memory(forbidden), str.__str__(text))
-    return Guarded(Outgoing(free_text(masked), _PASSED), _notes(columns, place))
+    memory = _memory(forbidden)
+    masked, columns = _masked(memory, str.__str__(text))
+    return Guarded(Outgoing(_free_text(memory, masked), _PASSED), _notes(columns, place))
 
 
 def guarded_number(forbidden: ForbiddenValues, value: int | float, place: str) -> Guarded | None:
@@ -256,6 +277,52 @@ def _longest(memory: _Words, folded: Sequence[str], index: int) -> tuple[int, Fo
     return None
 
 
+def _street_masked(memory: _Words, text: str) -> str:
+    words = list(_STREET_WORD.finditer(text))
+    stems = [_stem(word.group(0)) for word in words]
+    pieces: list[str] = []
+    position = index = 0
+    with memory.lock:
+        while index < len(words):
+            house = _house(memory, text, words, stems, index)
+            if house is None:
+                index += 1
+                continue
+            pieces += [text[position : words[index].start()], _STREET_MASK]
+            position = house.end()
+            while index < len(words) and words[index].start() < position:
+                index += 1
+    pieces.append(text[position:])
+    return "".join(pieces)
+
+
+def _house(memory: _Words, text: str, words: Sequence[re.Match[str]], stems: Sequence[str], index: int) -> re.Match[str] | None:
+    for length in memory.street_lengths.get(stems[index], ()):
+        if index + length <= len(stems) and tuple(stems[index : index + length]) in memory.streets:
+            house = _HOUSE.match(text, words[index + length - 1].end())
+            if house is not None:
+                return house
+    return None
+
+
+def _streets(value: object) -> tuple[tuple[str, ...], ...]:
+    words = _STREET_WORD.findall(" ".join(same_address.street(value)))
+    if not any(sum(letter.isalpha() for letter in word) >= _NAME_LETTERS_MIN for word in words):
+        return ()
+    street = tuple(_stem(word) for word in words)
+    last = words[-1].translate(_PLAIN_LETTERS)
+    alone = len(words) > 1 and sum(letter.isalpha() for letter in last) >= _LONE_WORD_MIN
+    return (street, (street[-1],)) if alone else (street,)
+
+
+def _stem(word: str) -> str:
+    plain = word.casefold().translate(_PLAIN_LETTERS)
+    for ending in _ENDINGS:
+        if plain.endswith(ending) and len(plain) - len(ending) >= _STEM_MIN:
+            return plain[: -len(ending)]
+    return plain
+
+
 def empty_memory() -> ForbiddenValues:
     return ForbiddenValues(_PASSED)
 
@@ -270,8 +337,8 @@ def forbidden_columns(header: Mapping[str, _Position]) -> tuple[tuple[ForbiddenC
     return tuple((_HEADERS[name], position) for name, position in header.items() if name in _HEADERS)
 
 
-def free_text(text: str) -> str:
-    return _PHONE.sub(_PHONE_MASK, _STREET.sub(_STREET_MASK, text))
+def _free_text(memory: _Words, text: str) -> str:
+    return _PHONE.sub(_PHONE_MASK, _street_masked(memory, _STREET.sub(_STREET_MASK, text)))
 
 
 def shown(value: object) -> str:

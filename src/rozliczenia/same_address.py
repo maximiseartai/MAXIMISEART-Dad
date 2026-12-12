@@ -28,7 +28,7 @@ from typing import Final, Generic, TypeVar
 
 from .text import normalize_text
 
-__all__ = ["AddressIndex"]
+__all__ = ["AddressIndex", "street"]
 
 _Row = TypeVar("_Row")
 
@@ -73,6 +73,11 @@ class AddressIndex(Generic[_Row]):
         if order is None:
             return ()
         return tuple(row for found, row in self._rows.get(order.key, ()) if order.same_street_and_city(found))
+
+
+def street(address: object) -> tuple[str, ...]:
+    found = _address(address, None)
+    return () if found is None else found.street
 
 
 def _address(address: object, city: object) -> _Address | None:
