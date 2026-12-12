@@ -92,7 +92,7 @@ maili partii dostała tak odmowę „nie wyszło”, choć SMTP działał, a ten
 Odtąd serwer pamięta w pamięci procesu swój ostatni udany odczyt „Wysłanych” (strony albo maila) i sprawdza mail na
 nim, gdy od początku tego odczytu minęło mniej niż 5 minut, a odczyt sięga wtorku okresu maila; inaczej czyta
 „Wysłane” od nowa, a nieudany odczyt odmawia maila jak dotąd. Wysyłka SMTP bez potwierdzenia (porażka albo wyjątek)
-wyłącza pamiętany odczyt do końca tej pracy Centrum, więc odtąd każdy mail czyta „Wysłane” od nowa jak dotąd: Gmail
+wyłącza pamiętany odczyt do końca tej pracy Centrum, poza odrzuconym hasłem, bo Gmail odrzuca je przed treścią maila, więc odtąd każdy mail czyta „Wysłane” od nowa jak dotąd: Gmail
 mógł przyjąć taki mail, zanim połączenie padło, i położyć go w „Wysłanych” później niż każdy odczyt, który Centrum
 mogłoby zapamiętać. Maile wysłane od pamiętanego odczytu serwer zna z pamięci
 procesu, więc partia, którą tata potwierdzi w 5 minut od otwarcia strony, idzie bez IMAP przed mailem. Gwarancja „bez
