@@ -186,3 +186,7 @@ przyklad = 2296
 [R-ODMOWA-ZE-SKROTU]
 opis = "Odmowa porównuje same skróty i podaje dwa skróty bez elementu, który się różni, więc jej polecenie naprawy zakłada jedną przyczynę różnicy i nie da się go wykonać, gdy przyczyna leży poza tym, co polecenie każe przywrócić."
 przyklad = 2304
+
+[R-WYNIK-NIEPEWNY]
+opis = "Pamięć stanu zewnętrznego (odczyt skrzynki) traci ważność tylko z czasem, a nie po operacji z nieznanym skutkiem (porażka SMTP po wysłaniu treści), więc to, co mogło zmienić ten stan, nie zmienia pamięci."
+przyklad = 2640

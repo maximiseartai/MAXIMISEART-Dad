@@ -371,6 +371,7 @@ _Avoid_: monit, ponaglenie
 Wysłanie Rozliczeń pracowników okresu z Centrum rozliczeń, każdemu Wykonawcy jego własnego, jako Mail z rozliczeniem, na kliknięcie taty, dla wszystkich albo zaznaczonych plików ([ADR 0040](docs/adr/0040-wysylka-rozliczen-mailem-ze-skrzynki-raportow.md)).
 Plik Wykonawcy idzie tylko na jego adresy z Listy Wykonawców, także Nieaktywnego, a pusty Szablon pracownika i plik bez Wykonawcy z Listy nie idą.
 Co już poszło, wie folder „Wysłane” skrzynki raportów: plik wysłany i niezmieniony nie idzie drugi raz, a zmieniony po wysłaniu idzie tylko na ponowną prośbę taty.
+Wyjątki, czyli plik wysłany ręcznie z Gmaila w ostatnich minutach przed kliknięciem w Centrum i mail sprzed ponownego startu Centrum, którego Gmail nie położył jeszcze w „Wysłanych”, opisuje dopisek 2026-12-09 do ADR 0040 (właściciel: `SettlementMailing`).
 _Avoid_: mailing, rozsyłka
 
 ## Mail z rozliczeniem

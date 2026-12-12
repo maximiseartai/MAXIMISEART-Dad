@@ -130,6 +130,11 @@ SAMPLES: dict[str, tuple[Path, tuple[str, ...], str]] = {
         ("rozliczenia", "centrum"),
         "rozliczenia.client_data.logs_text",
     ),
+    "from rozliczenia.centrum.settlement_mailing import _SentRead\nodczyt = _SentRead(wtorek, 0.0, ())": (
+        SRC_CONFIG,
+        ("rozliczenia", "centrum"),
+        "rozliczenia.centrum.settlement_mailing._SentRead",
+    ),
     "from rozliczenia import client_data\nwynik = client_data.guarded(client_data.empty_memory(), cell, 'komórka')": (
         SRC_CONFIG,
         ("rozliczenia", "centrum"),

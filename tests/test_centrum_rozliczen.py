@@ -92,11 +92,21 @@ from rozliczenia.centrum.settings.release_changes import RELEASE_CHANGES
 from rozliczenia.centrum.settings.quantity_exceptions import EXCEPTIONS, EXCEPTIONS_FILE, QuantityException
 from rozliczenia.centrum.settings.reminders import REMINDERS_FILE
 from rozliczenia.centrum.settings.settlement_mail import SETTLEMENT_MAIL, SETTLEMENT_MAIL_FILE
-from rozliczenia.centrum.mailing_messages import file_open_in_excel, mail_refused, mailbox_unreachable, sent_unread
+from rozliczenia.centrum.mailing_messages import file_open_in_excel, mail_refused, mailbox_unreachable, mailbox_without_access, sent_unread
 from rozliczenia.centrum.settings.workers import WORKERS, WORKERS_FILE
 from rozliczenia.centrum.tool_freshness import ToolFreshness
 from rozliczenia.worker_list import AddressesNotMoved, UnmatchedLogin, WorkerEntry, WorkerList
-from rozliczenia.worker_report_inbox import INBOX_ACCESS_FILE, ImapInbox, InboxUnreachable, MailRefused, MailSent, SentAttachment
+from rozliczenia.worker_report_inbox import (
+    INBOX_ACCESS_FILE,
+    AttachmentMail,
+    ImapInbox,
+    InboxUnreachable,
+    MailRefused,
+    MailSent,
+    PasswordRejected,
+    SentAttachment,
+    SentAttachments,
+)
 from rozliczenia.worker_reports import Login, SenderAddress
 from rozliczenia.centrum.settings import quantity_rules as settings_quantity_rules
 from rozliczenia.centrum.settings.activity_legend import LEGEND, LEGEND_FILE, set_codes
@@ -166,6 +176,7 @@ from tests.fixtures.centrum_processes import (
     stopped_for_maks,
     write_dad_quantity_rules,
 )
+from tests.fixtures.clock import ManualClock
 from tests.fixtures.linie_watkow import new_line
 from tests.fixtures.slad_plikow import tracing
 from tests.fixtures.potomne import wait_for
@@ -8987,6 +8998,7 @@ class Wysylka:
     tool: ToolDirectory
     periods: Path
     mailbox: FakeMailbox
+    clock: ManualClock
     rebuild: Callable[[], FastAPI]
 
     def restart(self) -> None:
@@ -9017,7 +9029,7 @@ class Wysylka:
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
-def wysylka_centrum(tmp_path: Path, mailbox: FakeMailbox | None = None, **app: Any) -> Wysylka:
+def wysylka_centrum(tmp_path: Path, mailbox: FakeMailbox | None = None, clock: ManualClock | None = None, **app: Any) -> Wysylka:
     tool = ToolDirectory(tmp_path)
     workers = WorkerList.of(WYKONAWCY_WYSYLKI)
     assert isinstance(workers, WorkerList)
@@ -9035,6 +9047,7 @@ def wysylka_centrum(tmp_path: Path, mailbox: FakeMailbox | None = None, **app: A
             os.utime(path, (WYSYLKA_ROZLICZONE.timestamp(), WYSYLKA_ROZLICZONE.timestamp()))
     box = mailbox if mailbox is not None else FakeMailbox()
     settlement_mailbox = app.pop("settlement_mailbox", box)
+    ticking = clock if clock is not None else ManualClock()
 
     def build() -> FastAPI:
         return centrum_app(
@@ -9043,13 +9056,14 @@ def wysylka_centrum(tmp_path: Path, mailbox: FakeMailbox | None = None, **app: A
             autostart=FakeAutostart(tmp_path / "autostart"),
             today=WYSYLKA_DZIEN,
             now=lambda: WYSYLKA_CHWILA,
+            clock=ticking,
             settlement_mailbox=settlement_mailbox,
             **app,
         )
 
     client = CentrumClient(build())
     assert client.post("/api/settings/periods-directory/choose").status_code == 200
-    return Wysylka(client, tool, periods, box, build)
+    return Wysylka(client, tool, periods, box, ticking, build)
 
 
 def w_wyslanych(name: str, to: Sequence[str], at: datetime, *, by_centrum: bool = True) -> SentAttachment:
@@ -9260,6 +9274,209 @@ def test_skrzynka_bez_odczytu_wylacza_wysylke_i_mowi_o_tym_jednym_zdaniem(tmp_pa
     assert (sent["sent_now"], sent["row"]["state"]) == (False, {"state": "not_sent", "message": sent_unread()})
     assert app.mailbox.mailed == []
     assert f"rozliczenie-niewyslane okres={WYSYLKA_OKRES} przyczyna=wyslane-bez-odczytu typ=OSError" in app.log()
+
+
+@dataclass
+class MilknaceWyslane(FakeMailbox):
+    clock: ManualClock = field(default_factory=ManualClock)
+    good_reads: int = 1
+    read_s: float = 0.0
+    smtp_s: float = 0.0
+
+    def sent_attachments(self, day: date) -> SentAttachments | PasswordRejected | InboxUnreachable:
+        if self.good_reads == 0:
+            self.clock.pause(30)
+            return InboxUnreachable("TimeoutError")
+        self.good_reads -= 1
+        self.clock.pause(self.read_s)
+        return super().sent_attachments(day)
+
+    def send_attachment(self, mail: AttachmentMail, at: datetime) -> MailSent | PasswordRejected | InboxUnreachable | MailRefused:
+        self.clock.pause(self.smtp_s)
+        return super().send_attachment(mail, at)
+
+
+@pytest.mark.parametrize("strona", [pytest.param(True, id="po-odczycie-strony"), pytest.param(False, id="po-odczycie-pierwszego-maila")])
+def test_partia_maili_idzie_na_jednym_odczycie_wyslanych_gdy_skrzynka_potem_milknie(tmp_path: Path, strona: bool) -> None:
+    box = MilknaceWyslane()
+    app = wysylka_centrum(tmp_path, box, box.clock)
+    if strona:
+        app.view()
+
+    sent = [
+        app.send(worker, token=token)
+        for worker, token in (("Anna Łącka", WYSYLKA_STARSZY), ("Anna Łącka", WYSYLKA_OKRES), ("Daria Nieaktywna", WYSYLKA_OKRES))
+    ]
+
+    assert [found["sent_now"] for found in sent] == [True, True, True]
+    assert len(box.mailed) == 3
+    assert "rozliczenie-niewyslane" not in app.log()
+
+
+@pytest.mark.parametrize(
+    ("sekundy_odczytu", "po_s", "sent_now"),
+    [
+        pytest.param(0, 299, True, id="odczyt-sprzed-4-min-59-s"),
+        pytest.param(0, 300, False, id="odczyt-sprzed-5-min"),
+        pytest.param(200, 100, False, id="odczyt-zaczety-5-min-temu-trwal-200-s"),
+    ],
+)
+def test_wysylka_czyta_wyslane_od_nowa_gdy_ostatni_odczyt_zaczal_sie_piec_minut_temu(
+    tmp_path: Path, sekundy_odczytu: int, po_s: int, sent_now: bool
+) -> None:
+    box = MilknaceWyslane(read_s=sekundy_odczytu)
+    app = wysylka_centrum(tmp_path, box, box.clock)
+    app.view()
+    app.clock.pause(po_s)
+
+    sent = app.send("Anna Łącka")
+
+    assert (sent["sent_now"], len(box.mailed)) == (sent_now, int(sent_now))
+    assert ("przyczyna=wyslane-bez-odczytu typ=TimeoutError" in app.log()) is not sent_now
+
+
+@dataclass
+class SmtpBezOdpowiedziPoPrzyjeciu(FakeMailbox):
+    failure: InboxUnreachable | MailRefused = InboxUnreachable("TimeoutError")
+    filed_after_failure: int | None = None
+    answered: bool = False
+
+    def send_attachment(self, mail: AttachmentMail, at: datetime) -> MailSent | PasswordRejected | InboxUnreachable | MailRefused:
+        if self.answered:
+            return super().send_attachment(mail, at)
+        self.answered = True
+        self.mailed.append((mail, at))
+        accepted = SentAttachment(mail.name, frozenset(mail.recipients), at, by_centrum=True)
+        if self.filed_after_failure is not None:
+            self.filing.append((self.filed_after_failure, accepted))
+        elif isinstance(self.attachments, list):
+            self.attachments.append(accepted)
+        return self.failure
+
+
+def _ponowienie_od_razu(app: Wysylka) -> None:
+    pass
+
+
+def _ponowienie_po_mailu_innego_pliku(app: Wysylka) -> None:
+    assert app.send("Daria Nieaktywna")["sent_now"] is True
+
+
+def _ponowienie_po_odswiezeniu_strony(app: Wysylka) -> None:
+    app.view()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(InboxUnreachable("TimeoutError"), id="cisza-po-tresci-maila"),
+        pytest.param(MailRefused("SMTPDataError"), id="odmowa-po-tresci-maila"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("filed_after_failure", "between"),
+    [
+        pytest.param(None, _ponowienie_od_razu, id="gmail-kladzie-od-razu"),
+        pytest.param(1, _ponowienie_po_mailu_innego_pliku, id="gmail-kladzie-po-odczycie-maila-innego-pliku"),
+        pytest.param(1, _ponowienie_po_odswiezeniu_strony, id="gmail-kladzie-po-odczycie-strony"),
+    ],
+)
+def test_ponowienie_po_porazce_smtp_czyta_wyslane_od_nowa_i_nie_wysyla_drugi_raz_maila_ktory_gmail_przyjal(
+    tmp_path: Path, failure: InboxUnreachable | MailRefused, filed_after_failure: int | None, between: Callable[[Wysylka], None]
+) -> None:
+    box = SmtpBezOdpowiedziPoPrzyjeciu(failure=failure, filed_after_failure=filed_after_failure)
+    app = wysylka_centrum(tmp_path, box)
+    app.view()
+
+    first = app.send("Anna Łącka")
+    between(app)
+    again = app.send("Anna Łącka")
+
+    assert (first["sent_now"], first["row"]["state"]["state"]) == (False, "not_sent")
+    assert (again["sent_now"], again["row"]["state"]["state"]) == (False, "sent")
+    assert [mail.name for mail, _ in box.mailed].count(f"Rozliczenie {WYSYLKA_OKRES} - Anna Łącka.xlsx") == 1
+
+
+@dataclass
+class SmtpZWyjatkiemPoPrzyjeciu(FakeMailbox):
+    raised: bool = False
+
+    def send_attachment(self, mail: AttachmentMail, at: datetime) -> MailSent | PasswordRejected | InboxUnreachable | MailRefused:
+        if self.raised:
+            return super().send_attachment(mail, at)
+        self.raised = True
+        self.mailed.append((mail, at))
+        self.filing.append((1, SentAttachment(mail.name, frozenset(mail.recipients), at, by_centrum=True)))
+        raise RuntimeError("SMTP bez odpowiedzi w porcie")
+
+
+def test_wyjatek_wysylki_smtp_wylacza_pamietany_odczyt_jak_porazka_i_ponowienie_nie_wysyla_drugi_raz(tmp_path: Path) -> None:
+    box = SmtpZWyjatkiemPoPrzyjeciu()
+    app = wysylka_centrum(tmp_path, box)
+    app.view()
+
+    failed = app.client.post(f"/api/settlement-mailing/{WYSYLKA_OKRES}/send", json={"worker": "Anna Łącka", "resend": False})
+    other = app.send("Daria Nieaktywna")
+    again = app.send("Anna Łącka")
+
+    assert failed.status_code == 500
+    assert (other["sent_now"], again["sent_now"], again["row"]["state"]["state"]) == (True, False, "sent")
+    assert [mail.name for mail, _ in box.mailed].count(f"Rozliczenie {WYSYLKA_OKRES} - Anna Łącka.xlsx") == 1
+
+
+def test_strona_wysylki_bez_pliku_dostepu_do_skrzynki_nie_pisze_do_dziennika_centrum(tmp_path: Path) -> None:
+    app = wysylka_centrum(tmp_path, FakeMailbox(state="missing"))
+
+    view = app.view()
+
+    assert view["mailbox"] == {"state": "unreadable", "message": mailbox_without_access()}
+    assert "wysylka-" not in app.log()
+
+
+def test_rozliczenie_wyslane_recznie_po_odczycie_strony_sprzed_pieciu_minut_nie_idzie_drugi_raz(tmp_path: Path) -> None:
+    in_sent: list[SentAttachment] = []
+    app = wysylka_centrum(tmp_path, FakeMailbox(attachments=in_sent))
+    app.view()
+    by_hand = WYSYLKA_CHWILA - timedelta(minutes=1)
+    in_sent.append(w_wyslanych(f"Rozliczenie {WYSYLKA_OKRES} - Anna Łącka.xlsx", [ADRES_ANNY], by_hand, by_centrum=False))
+    app.clock.pause(300)
+
+    sent = app.send("Anna Łącka")
+
+    assert (sent["sent_now"], sent["row"]["state"]) == (False, {"state": "sent_by_hand", "at": "2026-11-16T08:59:00Z"})
+    assert app.mailbox.mailed == []
+
+
+def test_rozliczenie_starszego_okresu_wyslane_recznie_nie_idzie_drugi_raz_po_odczycie_wyslanych_nowszego_okresu(tmp_path: Path) -> None:
+    by_hand = datetime(2026, 11, 1, 10, 0, tzinfo=STREFA_TATY)
+    older = f"Rozliczenie {WYSYLKA_STARSZY} - Anna Łącka.xlsx"
+    app = wysylka_centrum(tmp_path, FakeMailbox(attachments=[w_wyslanych(older, [ADRES_ANNY], by_hand, by_centrum=False)]))
+    settled = by_hand - timedelta(hours=1)
+    os.utime(app.file(WYSYLKA_STARSZY, "Anna Łącka"), (settled.timestamp(), settled.timestamp()))
+
+    newer = app.send("Anna Łącka")
+    again = app.send("Anna Łącka", token=WYSYLKA_STARSZY)
+
+    assert (newer["sent_now"], again["sent_now"], again["row"]["state"]["state"]) == (True, False, "sent_by_hand")
+    assert [mail.name for mail, _ in app.mailbox.mailed] == [f"Rozliczenie {WYSYLKA_OKRES} - Anna Łącka.xlsx"]
+
+
+def test_dziennik_centrum_podaje_czas_imap_i_smtp_kazdego_maila_i_odczyt_wyslanych_strony_ktory_sie_nie_udal(tmp_path: Path) -> None:
+    box = MilknaceWyslane(read_s=2, smtp_s=3)
+    app = wysylka_centrum(tmp_path, box, box.clock)
+
+    app.send("Anna Łącka")
+    app.send("Daria Nieaktywna")
+    app.view()
+    app.send("Anna Łącka", token=WYSYLKA_STARSZY)
+
+    entries = [line.split(" ", 1)[1] for line in app.log().splitlines() if line.split(" ")[1].startswith(("rozliczenie-", "wysylka-"))]
+    assert entries == [
+        f"rozliczenie-wyslane okres={WYSYLKA_OKRES} imap_ms=2000 smtp_ms=3000",
+        f"rozliczenie-wyslane okres={WYSYLKA_OKRES} smtp_ms=3000",
+        "wysylka-bez-odczytu typ=TimeoutError imap_ms=30000",
+        f"rozliczenie-niewyslane okres={WYSYLKA_STARSZY} przyczyna=wyslane-bez-odczytu typ=TimeoutError imap_ms=30000",
+    ]
 
 
 @pytest.mark.parametrize("file", [SETTLEMENT_MAIL_FILE, REMINDERS_FILE, WORKERS_FILE])
