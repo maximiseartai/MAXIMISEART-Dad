@@ -8,7 +8,7 @@ import pytest
 from rozliczenia.activity_legend_file import DEFAULT_ACTIVITY_LEGEND
 from rozliczenia.allowed_words import AllowedCell, CellKind, CellVocabulary, allowed_cell, names_and_streets, outgoing_where, vocabulary
 from rozliczenia.client_data import ForbiddenColumn, empty_memory
-from rozliczenia.message import Message
+from rozliczenia.preparation_messages import CellContent, invalid_successful_values
 from rozliczenia.quantity_rules_file import DEFAULT_QUANTITY_RULES
 from tests.fixtures.znane_luki import assert_znane_luki, ruff_i_mypy, wymaga_ruff_i_mypy, zapisz
 
@@ -94,10 +94,22 @@ def test_zakazana_wartosc_w_komorce_jest_maska_kolumny_a_nie_maska_slowa() -> No
     assert allowed_cell(slownik, "klient Lipowa 15 nie otworzył", TEKST) == "klient Lipowa 15 nie otworzył"
 
 
-def test_kazdy_cytat_w_gdzie_komunikatu_wychodzi_przez_liste_dozwolonych_slow() -> None:
-    komunikat = Message("ZLE_SKUTECZNE", "Co.", "Rejestr, K5 („klient Zenon Pstrągowicz”), K6 („tak”)", "Zrób.")
+KOMORKI_SKUTECZNE: Final = {
+    "Zenon Pstrągowicz, Polna 5 „brama”": "[słowo] [słowo], [słowo] 5 „brama”",
+    "tak”, Jan „nie": "tak”, [słowo] „nie",
+}
 
-    assert outgoing_where(komunikat, None) == "Rejestr, K5 („klient [słowo] [słowo]”), K6 („tak”)"
+
+def test_komorka_cytowana_w_komunikacie_wychodzi_przez_liste_dozwolonych_slow_takze_z_cudzyslowem_w_tresci() -> None:
+    komorki = [CellContent(row, text) for row, text in enumerate(KOMORKI_SKUTECZNE, start=5)]
+    komunikat = invalid_successful_values(Path("R.xlsx"), "Sheet1", "K", [], komorki)
+
+    wyszlo = outgoing_where(komunikat, None)
+
+    pokazane = komunikat.shown_where
+    for text, masked in KOMORKI_SKUTECZNE.items():
+        pokazane = pokazane.replace(f"„{text}”", f"„{masked}”")
+    assert (wyszlo, komunikat.shown_where.count("Zenon")) == (pokazane, 1)
 
 
 def test_tekst_komorki_bez_dowodu_listy_dozwolonych_slow_to_type_error() -> None:
@@ -176,6 +188,12 @@ from rozliczenia.centrum.report_entering_logs import LoggedReportEntry
 
 def wpis(komorka: str) -> LoggedReportEntry:
     return LoggedReportEntry(number="1", verdict=None, fault=None, activities=cast(AllowedCell, komorka))
+""",
+    "komórka w Gdzie Komunikatu zwykłym tekstem zamiast części Cited": """from rozliczenia.message import Message
+
+
+def komunikat(komorka: str) -> Message:
+    return Message("ZLE_SKUTECZNE", "Co.", f"K5 („{komorka}”)", "Zrób.")
 """,
     "rodzaj kolumny o zamkniętym kształcie dla kolumny wolnego tekstu": """from rozliczenia.allowed_words import BASE_VOCABULARY, AllowedCell, CellKind, allowed_cell
 

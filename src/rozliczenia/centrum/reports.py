@@ -56,15 +56,15 @@ class ProblemFingerprint:
 
     @classmethod
     def of(cls, process: common_contract.ProcessKey, message: Message) -> ProblemFingerprint:
-        return cls(process, message.code, message.what, message.where, message.action)
+        return cls(process, message.code, message.what, message.shown_where, message.action)
 
     @classmethod
     def of_tool_update(cls, message: Message) -> ProblemFingerprint:
-        return cls("tool_update", message.code, message.what, message.where, message.action)
+        return cls("tool_update", message.code, message.what, message.shown_where, message.action)
 
     @classmethod
     def of_reminders(cls, message: Message) -> ProblemFingerprint:
-        return cls("report_reminders", message.code, message.what, message.where, message.action)
+        return cls("report_reminders", message.code, message.what, message.shown_where, message.action)
 
     @property
     def digest(self) -> str:

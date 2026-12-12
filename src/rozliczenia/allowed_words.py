@@ -10,7 +10,7 @@ from . import register_columns
 from .activity_legend import ActivityLegend
 from .lexicon import first_name, known, known_without_polish_letters, street_word
 from .client_data import MASKS, WORD_MASK, ForbiddenValues, WithoutSubclasses, forbidden_spans, free_text, remembered
-from .message import Message
+from .message import Message, shown
 from .order_kind import OrderKind
 from .quantity_engine import QuantityRules, device_words
 from .raw_orders import OPERATOR_TEXTS, known_operator
@@ -82,10 +82,10 @@ _TRIGGERS: Final = frozenset(
     }
 )
 _TRIGGER_GAP: Final = re.compile(r"[ \t]*[.:]?[ \t]*")
-_RUN_GAP: Final = re.compile(r"[ \t]{1,2}|[ \t]?-[ \t]?")
+_GROUP_BREAK: Final = re.compile(r"[\n.!?:]")
+_AFTER_INITIAL: Final = re.compile(r"\.[^\n.!?:]*")
 _SENTENCE_GAP: Final = re.compile(r"[.!?\n:;]")
 _SENTENCE_WORDS: Final = frozenset({"opis", "uwagi"})
-_QUOTE: Final = re.compile(r"„([^„”]*)”")
 @dataclass(frozen=True)
 class _Token:
     text: str
@@ -99,7 +99,7 @@ class _Token:
 
     @property
     def capital(self) -> bool:
-        return self.text[:1].isupper()
+        return self.text.lstrip("/")[:1].isupper()
 
 
 def _tokens(text: str) -> list[_Token]:
@@ -214,7 +214,7 @@ def names_and_streets(text: str, people: Iterable[Iterable[object]], forbidden: 
 
 def outgoing_where(message: Message, forbidden: ForbiddenValues | None) -> str:
     cells = vocabulary(None, None, (), forbidden)
-    return _QUOTE.sub(lambda quote: f"„{allowed_cell(cells, quote.group(1), CellKind.TEXT)}”", message.where)
+    return shown(message.where, lambda cited: allowed_cell(cells, cited, CellKind.TEXT))
 
 
 def _outside_values(text: str, values: Sequence[tuple[int, int]]) -> tuple[str, list[tuple[int, int]]]:
@@ -237,40 +237,51 @@ def _masked(vocabulary: CellVocabulary, raw: str, kind: CellKind, *, full: bool)
         token.mask or any(_overlap(token, span) for span in spans) or (full and vocabulary.reads(token)) for token in tokens
     ]
     person = [not token.mask and vocabulary.person_word(token) for token in tokens]
-    runs = _capital_runs(text, tokens)
-    _drop_partial_people(vocabulary, tokens, runs, domain, person, full=full)
+    runs = _capital_groups(text, tokens)
+    _drop_partial_people(vocabulary, text, tokens, runs, domain, person, full=full)
     named = {
         index
         for run in runs
-        if any(not (domain[index] or person[index]) and _name_like(tokens[index], full=full) for index in run)
+        if any(not (domain[index] or person[index]) and _name_like(text, tokens[index], full=full) for index in run)
         for index in run
     }
     masked = [False] * len(tokens)
     for index, token in enumerate(tokens):
         if not (domain[index] or person[index]):
-            in_name = index in named and token.folded not in _TRIGGERS
+            in_name = index in named or _compound_name(text, token, full=full)
+            in_name = in_name and (token.folded not in _TRIGGERS or _initial(text, token))
             masked[index] = in_name or _masks(text, tokens, masked, index, full=full)
     return _rebuilt(text, tokens, masked)
 
 
-def _capital_runs(text: str, tokens: Sequence[_Token]) -> list[range]:
-    runs: list[range] = []
+def _capital_groups(text: str, tokens: Sequence[_Token]) -> list[range]:
+    groups: list[range] = []
     start = 0
     while start < len(tokens):
         end = start
         if tokens[start].capital and not tokens[start].mask:
-            while end + 1 < len(tokens) and tokens[end + 1].capital and not tokens[end + 1].mask and _RUN_GAP.fullmatch(
-                text[tokens[end].end : tokens[end + 1].start]
+            while end + 1 < len(tokens) and tokens[end + 1].capital and not tokens[end + 1].mask and _in_one_sentence(
+                text, tokens[end], tokens[end + 1]
             ):
                 end += 1
         if end > start:
-            runs.append(range(start, end + 1))
+            groups.append(range(start, end + 1))
         start = end + 1
-    return runs
+    return groups
+
+
+def _in_one_sentence(text: str, first: _Token, second: _Token) -> bool:
+    gap = text[first.end : second.start]
+    return _GROUP_BREAK.search(gap) is None or (_initial(text, first) and _AFTER_INITIAL.fullmatch(gap) is not None)
+
+
+def _initial(text: str, token: _Token) -> bool:
+    return len(token.text) == 1 and token.capital and text.startswith(".", token.end)
 
 
 def _drop_partial_people(
     vocabulary: CellVocabulary,
+    text: str,
     tokens: Sequence[_Token],
     runs: Sequence[range],
     domain: Sequence[bool],
@@ -282,15 +293,20 @@ def _drop_partial_people(
         if any(person[index] for index in run):
             named = [tokens[index].text for index in run if person[index]]
             strangers = any(
-                not person[index] and not domain[index] and _name_like(tokens[index], full=full) for index in run
+                not person[index] and not domain[index] and _name_like(text, tokens[index], full=full) for index in run
             )
             if strangers or not vocabulary.one_person(named):
                 for index in run:
                     person[index] = False
 
 
-def _name_like(token: _Token, *, full: bool) -> bool:
-    return first_name(token.text) or (full and not known(token.folded))
+def _compound_name(text: str, token: _Token, *, full: bool) -> bool:
+    parts = [_Token(part, token.start, token.end, False) for part in token.text.split("/") if part]
+    return len(parts) > 1 and any(part.capital for part in parts) and any(_name_like(text, part, full=full) for part in parts)
+
+
+def _name_like(text: str, token: _Token, *, full: bool) -> bool:
+    return first_name(token.text) or _initial(text, token) or (full and not known(token.folded))
 
 
 def _masks(text: str, tokens: Sequence[_Token], masked: Sequence[bool], index: int, *, full: bool) -> bool:

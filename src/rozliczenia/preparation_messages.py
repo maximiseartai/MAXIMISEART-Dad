@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Final, assert_never
 
 from .activity_legend import REASONS, DescriptionProblem
-from .message import IF_ERROR_RETURNS, Message, explorer_check, file_label, folder_label, refer_if
+from .message import IF_ERROR_RETURNS, Cited, Message, explorer_check, file_label, folder_label, refer_if
 from .period_folder import PeriodFolderLookupError, month_folder_label
 from .text import plural, row_range
 from . import workbook_messages
@@ -386,26 +386,30 @@ def invalid_successful_values(
     """
 
     count = len(empty_rows) + len(other_values)
-    groups: list[str] = []
+    groups: list[tuple[str | Cited, ...]] = []
     if empty_rows:
-        groups.append("puste: " + ", ".join(_cell_ranges(column, empty_rows)))
+        groups.append(("puste: " + ", ".join(_cell_ranges(column, empty_rows)),))
     if other_values:
         labels = [
-            f"{cells} („{text}”)"
+            (f"{cells} (", Cited(text), ")")
             for text, same_text in groupby(other_values, key=lambda cell: _shown_content(cell.value))
             for cells in _cell_ranges(column, [cell.row_number for cell in same_text])
         ]
-        groups.append("inna wartość: " + ", ".join(labels))
+        groups.append(("inna wartość: ", *_joined(", ", labels)))
     return Message(
         code="ZLE_SKUTECZNE",
         dad_file="order_register",
         what=f"{count} {plural(count, 'zlecenie okresu nie ma', 'zlecenia okresu nie mają', 'zleceń okresu nie ma')} tak ani nie w SKUTECZNE. {_NOTHING_CREATED}",
-        where=f"{_register_location(register_path, sheet)}, {'; '.join(groups)}",
+        where=(f"{_register_location(register_path, sheet)}, ", *_joined("; ", groups)),
         action=(
             "Wpisz tak albo nie we wskazanych komórkach Rejestru zleceń. "
             "Zapisz i zamknij Rejestr, i uruchom ponownie."
         ),
     )
+
+
+def _joined(separator: str, parts: Sequence[tuple[str | Cited, ...]]) -> tuple[str | Cited, ...]:
+    return tuple(piece for index, part in enumerate(parts) for piece in ((separator,) if index else ()) + part)
 
 
 def _shown_content(value: object) -> str:

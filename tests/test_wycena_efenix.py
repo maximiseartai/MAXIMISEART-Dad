@@ -288,7 +288,7 @@ def _ending(outcome: Priced) -> str:
 
 def _errors(outcome: Priced) -> list[tuple[str, str]]:
     assert outcome.view is not None
-    return [(warning.code, warning.where.rpartition(", ")[2]) for warning in outcome.view.warnings]
+    return [(warning.code, warning.shown_where.rpartition(", ")[2]) for warning in outcome.view.warnings]
 
 
 def _what(outcome: Priced) -> list[str]:
@@ -1231,7 +1231,7 @@ def test_plik_bez_kwot_au_policzonych_przez_excel_zatrzymuje_wycene_zanim_otworz
         requested = atrapa.requested()
 
     assert isinstance(outcome.ending, Stop)
-    assert (_stop(outcome), outcome.ending.message.where.rpartition(", ")[2], requested) == ("EFENIX_KWOTY_NIEPOLICZONE", "wiersz 19", [])
+    assert (_stop(outcome), outcome.ending.message.shown_where.rpartition(", ")[2], requested) == ("EFENIX_KWOTY_NIEPOLICZONE", "wiersz 19", [])
     assert "Otwórz i zapisz Plik zbiorczy w Excelu" in outcome.ending.message.action
 
 

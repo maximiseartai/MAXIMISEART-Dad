@@ -62,7 +62,7 @@ def _known_devices_period() -> list[RegisterRow]:
 
 
 def _coded(warnings: list[Message]) -> list[tuple[str, str]]:
-    return [(warning.code, warning.where) for warning in warnings]
+    return [(warning.code, warning.shown_where) for warning in warnings]
 
 
 def test_ostrzezenia_wskazuja_wiersze_pliku_zbiorczego_bez_regul_i_z_opisu_oraz_przypominaja_kolumny_z_opisu(

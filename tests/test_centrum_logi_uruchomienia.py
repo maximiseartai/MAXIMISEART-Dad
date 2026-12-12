@@ -3414,7 +3414,7 @@ def test_logi_przebiegu_rozliczen_maja_wiersze_pliku_zbiorczego_bez_adresu_i_num
                 "AQ": {"type": "time", "text": "08:30:00"},
                 "AR": {"type": "timedelta", "text": "5400.0"},
                 "AS": True,
-                "AT": f"=SUM({WORD_MASK}:{WORD_MASK})",
+                "AT": f"={WORD_MASK}({WORD_MASK}:{WORD_MASK})",
             },
         },
     ]

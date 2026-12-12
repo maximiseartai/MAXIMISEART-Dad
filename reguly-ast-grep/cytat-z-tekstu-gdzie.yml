@@ -1,0 +1,30 @@
+id: cytat-z-tekstu-gdzie
+language: python
+severity: error
+message: >-
+  komórki taty nie szukaj w gotowym tekście po cudzysłowie „…”, bo cudzysłów w treści komórki przesuwa granicę
+  cytatu: wstaw komórkę do Gdzie Komunikatu jako część message.Cited, a tekst wysyłki licz z części
+  (allowed_words.outgoing_where)
+files:
+  - src/**/*.py
+metadata:
+  przypadki:
+    - 2644/W2/r2
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        all:
+          - has:
+              field: object
+              regex: '^re$'
+          - has:
+              field: attribute
+              regex: '^(compile|search|match|fullmatch|findall|finditer|sub|subn|split)$'
+    - has:
+        field: arguments
+        has:
+          kind: string
+          regex: '[„”]'

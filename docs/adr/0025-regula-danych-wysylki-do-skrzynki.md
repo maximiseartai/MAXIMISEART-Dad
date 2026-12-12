@@ -382,8 +382,10 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
   - jest imieniem z rejestru PESEL z wielkiej litery, także w odmianie;
   - stoi z wielkiej litery w środku zdania albo zaraz po masce lub wyzwalaczu
     (`zgłaszający`, `pan`, `pani`, `p.`);
-  - stoi w ciągu słów z wielkiej litery, w którym jest imię albo słowo spoza
-    słownika, więc nazwisko przed imieniem też (`Kowalski Jan`);
+  - stoi w jednym zdaniu z imieniem, inicjałem albo słowem spoza słownika w
+    ciągu słów z wielkiej litery, które dzielą tylko odstępy i znaki bez końca
+    zdania (przecinek, nawias, łącznik, kilka spacji, kropka po inicjale), więc
+    nazwisko przed imieniem też (`Kowalski, Jan`, `Kowalski J.`);
   - jest słowem nazwy ulicy z TERYT, także w odmianie i bez polskich liter, a
     zaraz po nim stoi numer domu.
 - **Liczba słów się nie zmienia**, a drugie przejście nic nie zmienia, bo
@@ -393,18 +395,21 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
 - **Kolumny o zamkniętym kształcie** (data, `NUMER ZL.`, `WYKONAWCA`, `MIASTO`)
   wychodzą w całości, a każda inna kolumna, także bez znanego nagłówka, jest
   wolnym tekstem.
-- **Uwaga taty** dostaje tylko reguły, które nie potrzebują kolumny: imię z
-  ciągiem słów z wielkiej litery, w którym stoi, w każdej kolejności, wyzwalacz
-  albo maska ze słowem z wielkiej litery i słowo nazwy ulicy z numerem domu. Wykonawcy z Listy zostają. Pełnej
+- **Uwaga taty** dostaje tylko reguły, które nie potrzebują kolumny: imię albo
+  inicjał z ciągiem słów z wielkiej litery, w którym stoi, w każdej kolejności,
+  wyzwalacz albo maska ze słowem z wielkiej litery i słowo nazwy ulicy z numerem
+  domu. Wykonawcy z Listy zostają. Pełnej
   listy nie dostaje, bo tata pisze Uwagę sam i widzi jej podgląd.
-- **Cytat w Komunikacie**: każdy tekst w „…” w Gdzie Komunikatu wychodzi do Logów,
-  Zgłoszenia i Diagnozy przez listę (`allowed_words.outgoing_where`), bo w „…”
-  Komunikat cytuje komórkę taty (`ZLE_SKUTECZNE`). Komunikat nie wymienia
-  cytatów osobno: lista, o której producent mógł zapomnieć, wynosiła komórkę
-  bez maski (przegląd #2644 W2 r1), a jej powrót zatrzymuje reguła ast-grep
-  `lista-cytatow-komunikatu`. Cytat przechodzi listę bez Wykonawców i bez Reguł
-  ilości, bo Zgłoszenie i Diagnoza nie mają słownika Uruchomienia, więc
-  Wykonawca w cytacie też jest `[słowo]`.
+- **Komórka w Komunikacie**: Komunikat wstawia komórkę taty do Gdzie jako
+  osobną część (`message.Cited`, dziś w `ZLE_SKUTECZNE`), którą tata widzi
+  dosłownie, a Logi, Zgłoszenie i Diagnoza dostają ją przez listę
+  (`allowed_words.outgoing_where`). Wysyłka nie szuka komórki w gotowym tekście
+  Gdzie: lista cytatów, o której producent mógł zapomnieć (przegląd #2644 W2 r1),
+  i cudzysłów w treści komórki, który przesuwał granicę cytatu (W2 r2), wynosiły
+  ją bez maski; powrót listy cytatów zatrzymuje reguła ast-grep
+  `lista-cytatow-komunikatu`. Komórka przechodzi listę bez Wykonawców i bez
+  Reguł ilości, bo Zgłoszenie i Diagnoza nie mają słownika Uruchomienia, więc
+  Wykonawca w niej też jest `[słowo]`.
 
 Słownik leży w `src/rozliczenia/slownik/`. Pliki xz buduje
 `tools/slownik_reguly_danych.py` z przypiętych źródeł publicznych, a ich adres,
@@ -443,7 +448,7 @@ ręcznie, więc dwa ostatnie są górnymi granicami:
 | słowa jako `[słowo]`, wszystkie kolumny | 11,0% | 5,3% |
 | opis technika: słowa jako `[słowo]` | 17,1% | 8,2% |
 | opis technika: komórki z `[słowo]` | 66,5% | 36,3% |
-| imię z nazwiskiem (25): w całości `[słowo]` | 24, 1 w części | 24, 1 w części |
+| imię z nazwiskiem (25): w całości `[słowo]` | 25 | 25 |
 | wyzwalacz z nazwiskiem (3), samo imię (82), samo nazwisko (79) | 3, 82, 79 | 3, 82, 79 |
 | Wykonawca (28): `[słowo]`, choć powinien zostać | 4 | 4 |
 | ulica z `ADRES` z numerem domu (88): oba zostają | 0 | 0 |
@@ -454,9 +459,10 @@ ręcznie, więc dwa ostatnie są górnymi granicami:
 Znane granice, w których nazwisko albo adres wychodzi, to przypadki tabeli w
 `tests/test_lista_dozwolonych_slow.py`: nazwisko, które jest zwykłym słowem, i
 imię, które jest zwykłym słowem, zapisane małą literą (`kowal`, `maja`), nazwa
-ulicy spoza TERYT zapisana małą literą przed numerem domu, cytat w Komunikacie
-bez „…”, a w Uwadze taty samo nazwisko, nazwisko przy imieniu spoza PESEL i
-numer sklejony z nazwą ulicy (`Polnej5`).
+ulicy spoza TERYT zapisana małą literą przed numerem domu, komórka wstawiona do
+Gdzie Komunikatu zwykłym tekstem zamiast części `Cited`, a w Uwadze taty samo
+nazwisko, nazwisko przy imieniu spoza PESEL i numer sklejony z nazwą ulicy
+(`Polnej5`).
 
 ## Konsekwencje
 

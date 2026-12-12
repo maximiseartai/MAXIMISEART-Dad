@@ -110,7 +110,7 @@ class CodedMessage(_Model):
 
     @classmethod
     def of(cls, message: Message) -> CodedMessage:
-        return cls(code=message.code, what=message.what, where=message.where, action=message.action)
+        return cls(code=message.code, what=message.what, where=message.shown_where, action=message.action)
 
 
 class StopResult(_Model):

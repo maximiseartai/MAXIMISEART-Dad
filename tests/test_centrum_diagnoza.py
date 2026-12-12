@@ -279,7 +279,7 @@ def test_diagnoza_bez_przyczyny_na_komputerze_kaze_wyslac_do_maksa(tmp_path: Pat
 
 
 def explanation_of(message: Message) -> dict[str, str]:
-    return {"what": message.what, "where": message.where, "action": message.action}
+    return {"what": message.what, "where": message.shown_where, "action": message.action}
 
 
 @NO_ACCESS_ON_WINDOWS
