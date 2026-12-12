@@ -380,15 +380,17 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
     liter (`podlaczenie`), albo słowem przejrzanego żargonu.
 - **`[słowo]` staje się** każde inne słowo, a słowo słownika także wtedy, gdy:
   - jest imieniem z rejestru PESEL z wielkiej litery, także w odmianie;
-  - stoi z wielkiej litery w środku zdania albo zaraz po masce lub wyzwalaczu
-    (`zgłaszający`, `pan`, `pani`, `p.`);
-  - stoi w jednym zdaniu z imieniem, inicjałem albo słowem spoza słownika w
-    ciągu słów z wielkiej litery, które dzielą dowolne znaki bez liter, cyfr i
-    końca zdania (przecinek, nawias, ukośnik, kilka spacji, kropka po
-    inicjale), więc nazwisko przed imieniem też (`Kowalski, Jan`,
-    `Kowalski / Jan`, `Kowalski J.`);
+  - stoi z wielkiej litery w środku zdania albo zaraz po masce;
+  - stoi w ciągu słów, które dzielą same znaki bez liter i cyfr (przecinek,
+    nawias, ukośnik, tabulator, koniec linii, kropka), a w ciągu są słowa z
+    wielkiej litery, wyzwalacze (`zgłaszający`, `pan`, `pani`, `p.`) i imiona
+    (także imię małą literą, które nie jest zwykłym słowem), i jest w nim imię,
+    inicjał, wyzwalacz albo słowo spoza słownika; słowo z ukośnikiem w środku
+    to jego części. Nazwisko obok imienia wychodzi więc jako `[słowo]` w każdym
+    zapisie (`Kowalski, Jan`, `Kowalski / Jan`, `Kowalski J.`, `Wilk Jan/Anna`,
+    `zgłaszający - Kowalski`), a sam wyzwalacz zostaje;
   - jest słowem nazwy ulicy z TERYT, także w odmianie i bez polskich liter, a
-    zaraz po nim stoi numer domu.
+    zaraz po nim stoi numer domu, także po `nr` albo `numer`.
 - **Liczba słów się nie zmienia**, a drugie przejście nic nie zmienia, bo
   odtworzenie przepuszcza Logi przez strażnika jeszcze raz. Znacznik ma litery,
   bo `folded_name` gubi znaki spoza liter i `Usterka […]` byłoby rodzajem
@@ -396,10 +398,10 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
 - **Kolumny o zamkniętym kształcie** (data, `NUMER ZL.`, `WYKONAWCA`, `MIASTO`)
   wychodzą w całości, a każda inna kolumna, także bez znanego nagłówka, jest
   wolnym tekstem.
-- **Uwaga taty** dostaje tylko reguły, które nie potrzebują kolumny: imię albo
-  inicjał z ciągiem słów z wielkiej litery, w którym stoi, w każdej kolejności,
-  wyzwalacz albo maska ze słowem z wielkiej litery i słowo nazwy ulicy z numerem
-  domu. Wykonawcy z Listy zostają. Pełnej
+- **Uwaga taty** dostaje tylko reguły, które nie potrzebują kolumny: ciąg słów
+  z imieniem, inicjałem albo wyzwalaczem (ta sama reguła ciągu co w komórce, ale
+  słowo spoza słownika nie robi z ciągu osoby), maskę ze słowem z wielkiej
+  litery i słowo nazwy ulicy z numerem domu. Wykonawcy z Listy zostają. Pełnej
   listy nie dostaje, bo tata pisze Uwagę sam i widzi jej podgląd.
 - **Komórka w Komunikacie**: Komunikat wstawia komórkę taty do Gdzie jako
   osobną część (`message.Cited`, dziś w `ZLE_SKUTECZNE`), którą tata widzi
@@ -408,11 +410,12 @@ Wpisania raportów i Logów Uporządkowania INTERMAX.
   Gdzie: lista cytatów, o której producent mógł zapomnieć (przegląd #2644 W2 r1),
   i cudzysłów w treści komórki, który przesuwał granicę cytatu (W2 r2), wynosiły
   ją bez maski; ich powrót zatrzymują reguły ast-grep `lista-cytatow-komunikatu`
-  i `cytat-z-tekstu-gdzie`. Część zwykłego tekstu Gdzie z „ albo ” wychodzi
+  i `cytat-z-tekstu-gdzie`. Część zwykłego tekstu Gdzie z cudzysłowem wychodzi
   przez listę w całości, bo to komórka wstawiona bez `Cited` (W2 r3), a innego
   sposobu na tekst Gdzie niż `Message.shown_where` dla taty i `outgoing_where`
-  do wysyłki nie ma: dawny `message.shown` z własną funkcją cytatu zatrzymuje
-  zakaz ruff. Komórka przechodzi listę bez Wykonawców i bez
+  do wysyłki nie ma: powrót dawnego `message.shown` z własną funkcją cytatu
+  zatrzymuje reguła ast-grep `renderer-gdzie-poza-komunikatem`. Prosty
+  cudzysłów i `«…»` w części Gdzie działają tak samo jak „…”. Komórka przechodzi listę bez Wykonawców i bez
   Reguł ilości, bo Zgłoszenie i Diagnoza nie mają słownika Uruchomienia, więc
   Wykonawca w niej też jest `[słowo]`.
 
@@ -450,12 +453,12 @@ ręcznie, więc dwa ostatnie są górnymi granicami:
 
 | | lista bez żargonu | lista z żargonem |
 |---|---|---|
-| słowa jako `[słowo]`, wszystkie kolumny | 11,0% | 5,3% |
-| opis technika: słowa jako `[słowo]` | 17,1% | 8,2% |
+| słowa jako `[słowo]`, wszystkie kolumny | 11,1% | 5,4% |
+| opis technika: słowa jako `[słowo]` | 17,3% | 8,3% |
 | opis technika: komórki z `[słowo]` | 66,5% | 36,3% |
 | imię z nazwiskiem (25): w całości `[słowo]` | 25 | 25 |
 | wyzwalacz z nazwiskiem (3), samo imię (82), samo nazwisko (79) | 3, 82, 79 | 3, 82, 79 |
-| Wykonawca (28): `[słowo]`, choć powinien zostać | 4 | 4 |
+| Wykonawca (28): `[słowo]`, choć powinien zostać | 2 | 2 |
 | ulica z `ADRES` z numerem domu (88): oba zostają | 0 | 0 |
 | inny wynik silnika ilości albo legendy (31 785 wierszy z datą) | 0 | 0 |
 | Kody czynności po masce (138) | 138 | 138 |
@@ -463,12 +466,13 @@ ręcznie, więc dwa ostatnie są górnymi granicami:
 
 Znane granice, w których nazwisko albo adres wychodzi, to przypadki tabeli w
 `tests/test_lista_dozwolonych_slow.py`: nazwisko, które jest zwykłym słowem, i
-imię, które jest zwykłym słowem, zapisane małą literą (`kowal`, `maja`), nazwa
+imię, które jest zwykłym słowem, zapisane małą literą (`kowal`, `maja`), takie
+nazwisko na początku zdania bez imienia, inicjału i wyzwalacza obok
+(`Wilk nie otworzył`), nazwa
 ulicy spoza TERYT zapisana małą literą przed numerem domu, komórka wstawiona do
 Gdzie Komunikatu zwykłym tekstem bez cudzysłowu zamiast części `Cited`, a w Uwadze
-taty samo
-nazwisko, nazwisko przy imieniu spoza PESEL i numer sklejony z nazwą ulicy
-(`Polnej5`).
+taty samo nazwisko, nazwisko przy imieniu spoza PESEL, imię i nazwisko pisane
+małą literą (`jan kowalski`) i numer sklejony z nazwą ulicy (`Polnej5`).
 
 ## Konsekwencje
 

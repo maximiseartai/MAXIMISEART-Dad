@@ -58,6 +58,8 @@ PRZYPADKI: Final = (
     pytest.param("dzwonił kowal", TEKST, "dzwonił kowal", id="granica-nazwisko-zwyklym-slowem-mala-litera"),
     pytest.param("przyszła maja", TEKST, "przyszła maja", id="granica-imie-zwyklym-slowem-mala-litera"),
     pytest.param("abonencka 5 router", TEKST, "abonencka 5 router", id="granica-ulica-spoza-teryt-mala-litera"),
+    pytest.param("Wilk nie otworzył", TEKST, "Wilk nie otworzył", id="granica-nazwisko-zwyklym-slowem-na-poczatku-zdania"),
+    pytest.param("Polna nr 5 brak sygnału", TEKST, "[słowo] nr 5 brak sygnału", id="lapie-ulice-z-nr-przed-numerem"),
 )
 
 
@@ -75,6 +77,10 @@ UWAGI: Final = (
     pytest.param("Jan Kowalski nie oddał raportu", "[słowo] [słowo] nie oddał raportu", id="lapie-imie-i-nazwisko"),
     pytest.param("Pan Nowak dzwonił", "Pan [słowo] dzwonił", id="lapie-wyzwalacz-i-nazwisko"),
     pytest.param("Kowalski Jan dzwonił", "[słowo] [słowo] dzwonił", id="lapie-nazwisko-przed-imieniem"),
+    pytest.param("Wilk Jan/Anna dzwonili", "[słowo] [słowo] dzwonili", id="lapie-nazwisko-przy-imionach-sklejonych-ukosnikiem"),
+    pytest.param("klient jan Kowalski dzwonił", "klient [słowo] [słowo] dzwonił", id="lapie-imie-mala-litera-przy-nazwisku"),
+    pytest.param("zgłaszający - Kowalski oddzwoni", "zgłaszający - [słowo] oddzwoni", id="lapie-nazwisko-po-wyzwalaczu-i-myslniku"),
+    pytest.param("jan kowalski dzwonił", "jan kowalski dzwonił", id="granica-imie-i-nazwisko-mala-litera"),
     pytest.param("klient z Polnej 5 czeka", "klient z [słowo] 5 czeka", id="lapie-ulice-z-numerem"),
     pytest.param("Adrian Testowy nie oddał raportu", "Adrian Testowy nie oddał raportu", id="przepuszcza-wykonawce"),
     pytest.param("Andrzej uruchomił Przebieg", "Andrzej uruchomił Przebieg", id="przepuszcza-samo-imie"),
@@ -114,8 +120,16 @@ def test_komorka_cytowana_w_komunikacie_wychodzi_przez_liste_dozwolonych_slow_ta
     assert (wyszlo, komunikat.shown_where.count("Zenon")) == (pokazane, 1)
 
 
-def test_czesc_gdzie_z_cudzyslowem_spoza_cited_wychodzi_cala_przez_liste_dozwolonych_slow() -> None:
-    komunikat = Message("ZLE_SKUTECZNE", "Co.", "Rejestr, K5 („klient Zenon Pstrągowicz, Polna 5 „brama”)", "Zrób.")
+@pytest.mark.parametrize(
+    "cytat",
+    [
+        pytest.param("„klient Zenon Pstrągowicz, Polna 5 „brama”", id="cudzyslow-polski-z-cudzyslowem-w-tresci"),
+        pytest.param('"klient Zenon Pstrągowicz, Polna 5"', id="cudzyslow-prosty"),
+        pytest.param("«klient Zenon Pstrągowicz, Polna 5»", id="cudzyslow-francuski"),
+    ],
+)
+def test_czesc_gdzie_z_cudzyslowem_spoza_cited_wychodzi_cala_przez_liste_dozwolonych_slow(cytat: str) -> None:
+    komunikat = Message("ZLE_SKUTECZNE", "Co.", f"Rejestr, K5 ({cytat})", "Zrób.")
 
     wyszlo = outgoing_where(komunikat, None)
 

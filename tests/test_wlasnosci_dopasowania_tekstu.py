@@ -560,13 +560,14 @@ def test_maska_wolnego_tekstu_nie_zmienia_ilosci_koloru_operatora_wpisu_rodzaju_
 
 
 FIRST_NAMES = ("Jan", "Anna", "Piotr", "Marek", "Ewa", "Róża", "Kamil", "Zenon")
-INITIALS = st.sampled_from("JAKMPEZŁ").map(lambda letter: f"{letter}.")
 SURNAMES = ("Kowalski", "Mazur", "Wilk", "Król", "Zając", "Sikora", "Nowak", "Kowal", "Kowalska-Nowak", "Pstrągowicz")
+TRIGGERS = ("zgłaszający", "Zgłaszająca", "pan", "Pani", "p.", "panem")
 PERSON_BEFORE = ("", "brak sygnału. ", "klient ", "rozmowa: ", "wymiana routera, ", "Opis: ")
-PERSON_BETWEEN = st.text(
-    st.characters(blacklist_categories=("L", "N", "M", "C", "Zl", "Zp"), blacklist_characters=".!?:"), min_size=1, max_size=4
-)
 PERSON_AFTER = ("", " nie otworzył", ", oddzwoni", ".", ")", " - brak klienta")
+PERSON_BETWEEN = st.text(st.characters(exclude_categories=("L", "N", "M", "Cs")), min_size=1, max_size=4)
+NAMES = st.sampled_from(FIRST_NAMES)
+INITIALS = st.sampled_from("JAKMPEZŁ").map(lambda letter: f"{letter}.")
+JOINED_NAMES = st.tuples(NAMES, st.one_of(NAMES, st.sampled_from(SURNAMES))).map("/".join)
 
 
 def _words(text: str) -> set[str]:
@@ -582,10 +583,12 @@ def _person(draw: st.DrawFn, first_names: st.SearchStrategy[str]) -> tuple[str, 
 
 
 @PROPERTY
-@given(_person(st.one_of(st.sampled_from(FIRST_NAMES), INITIALS, FOREIGN_WORDS.map(str.capitalize))))
+@given(_person(st.one_of(NAMES, INITIALS, JOINED_NAMES, FOREIGN_WORDS.map(str.capitalize))))
 @example(("Kowalski / Jan nie otworzył", "Jan", "Kowalski"))
 @example(("Kowalski, Jan", "Jan", "Kowalski"))
 @example(("Kowalski J.", "J.", "Kowalski"))
+@example(("Kowalski\tJan", "Jan", "Kowalski"))
+@example(("Wilk Jan/Anna", "Jan/Anna", "Wilk"))
 def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_komorki_nie_wychodzi(person: tuple[str, str, str]) -> None:
     written, first, surname = person
 
@@ -595,12 +598,59 @@ def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_komorki_nie_wychodzi(pe
 
 
 @PROPERTY
-@given(_person(st.one_of(st.sampled_from(FIRST_NAMES), INITIALS)))
+@given(_person(st.one_of(NAMES, INITIALS, JOINED_NAMES)))
 @example(("klient Jan / Kowalski oddzwoni", "Jan", "Kowalski"))
 @example(("Kowalski, Jan", "Jan", "Kowalski"))
+@example(("Wilk\tJan nie otworzył", "Jan", "Wilk"))
+@example(("Kowalska-Nowak/Jan nie otworzyła", "Jan", "Kowalska-Nowak"))
+@example(("klient Jan/Kowalski dzwonił", "Jan", "Kowalski"))
 def test_imie_z_nazwiskiem_w_kazdej_kolejnosci_i_miejscu_uwagi_taty_nie_wychodzi(person: tuple[str, str, str]) -> None:
     written, first, surname = person
 
     wynik = names_and_streets(written, (), None)
 
     assert _words(wynik) & (_words(first) | _words(surname)) == set(), written
+
+
+@PROPERTY
+@given(
+    st.sampled_from(TRIGGERS),
+    PERSON_BETWEEN,
+    st.one_of(st.sampled_from(SURNAMES), FOREIGN_WORDS.map(str.capitalize)),
+    st.sampled_from(PERSON_BEFORE),
+    st.sampled_from(PERSON_AFTER),
+)
+@example("zgłaszający", " - ", "Kowalski", "", " oddzwoni")
+@example("pani", ", ", "Mazur", "", "")
+def test_nazwisko_po_wyzwalaczu_nie_wychodzi_z_komorki_ani_z_uwagi_taty(
+    trigger: str, between: str, surname: str, before: str, after: str
+) -> None:
+    written = f"{before}{trigger}{between}{surname}{after}"
+
+    for wynik in (allowed_cell(Z_WYDANIA, written, CellKind.TEXT), names_and_streets(written, (), None)):
+        assert _words(wynik) & _words(surname) == set(), written
+
+
+STREET_WORDS = ("Polna", "Polnej", "Kwiatowa", "Kwiatowej", "Lipowa", "Słonecznej", "Mickiewicza", "Leśna", "polna", "kwiatowej")
+HOUSE_NUMBERS = ("5", "12/3", "7a", "5 m. 3", "104", "2b/14")
+STREET_BEFORE = ("", "przy ", "klient z ", "adres: ", "wymiana routera, na ", "Opis: ")
+STREET_AFTER = ("", " brak sygnału", ", oddzwoni", ".", " - klient nieobecny")
+
+
+@PROPERTY
+@given(
+    st.sampled_from(STREET_WORDS),
+    st.sampled_from(("", "nr ", "nr. ", "numer ")),
+    st.sampled_from(HOUSE_NUMBERS),
+    st.sampled_from((" ", "  ", "\t")),
+    st.sampled_from(STREET_BEFORE),
+    st.sampled_from(STREET_AFTER),
+)
+@example("Polna", "nr ", "5", " ", "", " brak sygnału")
+def test_slowo_nazwy_ulicy_przed_numerem_domu_nie_wychodzi_z_komorki_ani_z_uwagi_taty(
+    street: str, connector: str, number: str, gap: str, before: str, after: str
+) -> None:
+    written = f"{before}{street}{gap}{connector}{number}{after}"
+
+    for wynik in (allowed_cell(Z_WYDANIA, written, CellKind.TEXT), names_and_streets(written, (), None)):
+        assert street not in _words(wynik), written
